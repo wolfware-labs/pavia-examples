@@ -1,7 +1,10 @@
+mod callback;
+mod chat;
 mod dashboard;
 mod greeting;
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use pavia_server::auth::{AllowAll, Permissive};
 use pavia_server::methods::{Handler, MethodRegistry, StatusError};
@@ -18,17 +21,20 @@ fn invalid_argument(message: String) -> StatusError {
   StatusError::new(invalid, message)
 }
 
-fn methods() -> anyhow::Result<MethodRegistry<Handler>> {
+fn methods(confirm_within: Duration) -> anyhow::Result<MethodRegistry<Handler>> {
   let mut methods = MethodRegistry::new();
   greeting::register(&mut methods)?;
   dashboard::register(&mut methods)?;
+  chat::register(&mut methods)?;
+  callback::register(&mut methods, confirm_within)?;
   Ok(methods)
 }
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
   let config = SessionConfig::default().validate()?;
-  let methods = Arc::new(methods()?);
+  let confirm_within = callback::confirm_deadline(std::env::var(callback::CONFIRM_DEADLINE_ENV).ok().as_deref())?;
+  let methods = Arc::new(methods(confirm_within)?);
   let sessions = Arc::new(Registry::new());
   let endpoint = Endpoint::new(Config::new("/rt", &config), move |transport: Transport| {
     let methods = Arc::clone(&methods);

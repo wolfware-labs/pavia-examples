@@ -1,0 +1,117 @@
+use std::time::{Duration, Instant};
+
+use anyhow::Context;
+use pavia_server::methods::{Handler, HandlerContext, HandlerError, MethodEntry, MethodName, MethodRegistry, RegisterError};
+use pavia_server::proto::data::Value;
+use pavia_server::sessions::CallOptions;
+
+const CONFIRM_DEADLINE: Duration = Duration::from_secs(30);
+pub(super) const CONFIRM_DEADLINE_ENV: &str = "PAVIA_DEMO_CONFIRM_MS";
+const QUESTION: &str = "May I send you a notification?";
+
+pub(super) fn confirm_deadline(setting: Option<&str>) -> anyhow::Result<Duration> {
+  match setting {
+    None => Ok(CONFIRM_DEADLINE),
+    Some(text) => {
+      let milliseconds: u64 = text
+        .trim()
+        .parse()
+        .with_context(|| format!("{CONFIRM_DEADLINE_ENV} is {text:?}, not a whole number of milliseconds"))?;
+      anyhow::ensure!(
+        milliseconds > 0,
+        "{CONFIRM_DEADLINE_ENV} is {text:?}, not above 0 milliseconds"
+      );
+      Ok(Duration::from_millis(milliseconds))
+    }
+  }
+}
+
+fn notice(waited: Duration) -> String {
+  format!("You answered yes after {} ms.", waited.as_millis())
+}
+
+fn method(name: &str) -> MethodName {
+  MethodName::parse(name).expect("a valid method name")
+}
+
+async fn request(confirm_within: Duration, context: HandlerContext, _: Vec<Value>) -> Result<Value, HandlerError> {
+  let asked = Instant::now();
+  let question = vec![Value::Text(QUESTION.to_owned())];
+  let options = CallOptions::default().with_deadline(confirm_within);
+  let answer = context.call(&method("callback/confirm"), question, options).await;
+  if !matches!(answer, Ok(Value::Bool(true))) {
+    return Ok(Value::Bool(false));
+  }
+  let told = vec![Value::Text(notice(asked.elapsed()))];
+  let sent = context.notify(&method("callback/notice"), told).await;
+  Ok(Value::Bool(matches!(sent, Ok(true))))
+}
+
+pub(super) fn register(methods: &mut MethodRegistry<Handler>, confirm_within: Duration) -> Result<(), RegisterError> {
+  methods.register_server_method(
+    "callback/request",
+    MethodEntry::call(Handler::with_context(0, move |context, arguments| {
+      request(confirm_within, context, arguments)
+    }))
+    .returns::<bool>(),
+  )?;
+  methods.register_client_method(
+    "callback/confirm",
+    MethodEntry::call(()).param::<String>("question").returns::<bool>(),
+  )?;
+  methods.register_client_method("callback/notice", MethodEntry::notify(()).param::<String>("text"))
+}
+
+#[cfg(test)]
+mod tests {
+  use std::num::{IntErrorKind, ParseIntError};
+  use std::time::Duration;
+
+  use super::{confirm_deadline, notice};
+
+  #[test]
+  fn waits_thirty_seconds_for_the_confirm_unless_told_otherwise() {
+    assert_eq!(confirm_deadline(None).unwrap(), Duration::from_secs(30));
+  }
+
+  #[test]
+  fn reads_the_confirm_deadline_in_milliseconds() {
+    assert_eq!(confirm_deadline(Some("2000")).unwrap(), Duration::from_secs(2));
+    assert_eq!(confirm_deadline(Some(" 250 ")).unwrap(), Duration::from_millis(250));
+  }
+
+  #[test]
+  fn refuses_a_confirm_deadline_that_is_not_a_number() {
+    for (text, kind) in [
+      ("soon", IntErrorKind::InvalidDigit),
+      ("", IntErrorKind::Empty),
+      ("-5", IntErrorKind::InvalidDigit),
+    ] {
+      let error = confirm_deadline(Some(text)).unwrap_err();
+      assert_eq!(
+        error.to_string(),
+        format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not a whole number of milliseconds"),
+        "{text:?}"
+      );
+      let cause = error.downcast_ref::<ParseIntError>().expect("the cause is a ParseIntError");
+      assert_eq!(cause.kind(), &kind, "{text:?}");
+    }
+  }
+
+  #[test]
+  fn refuses_a_confirm_deadline_of_zero() {
+    for text in ["0", " 0 "] {
+      let error = confirm_deadline(Some(text)).unwrap_err();
+      assert_eq!(
+        format!("{error:#}"),
+        format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not above 0 milliseconds"),
+        "{text:?}"
+      );
+    }
+  }
+
+  #[test]
+  fn tells_the_visitor_how_long_the_answer_took() {
+    assert_eq!(notice(Duration::from_millis(1234)), "You answered yes after 1234 ms.");
+  }
+}
