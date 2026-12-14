@@ -125,3 +125,55 @@ if [[ $check_only == true ]]; then
   printf 'run.sh: prerequisites met\n'
   exit 0
 fi
+
+cd "$root/demo/server"
+printf 'run.sh: building the server; the first build can take minutes\n' >&2
+cargo build --locked || fail "cargo build failed"
+
+work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-demo.XXXXXX")
+server_pid=
+preview_pid=
+stop() {
+  local pid
+  for pid in "$preview_pid" "$server_pid"; do
+    if [[ -n $pid ]]; then
+      kill -- "-$pid" 2>/dev/null || true
+      wait "$pid" 2>/dev/null || true
+    fi
+  done
+  rm -rf "$work"
+}
+trap stop EXIT
+set -m
+cargo run --locked > "$work/server.log" 2>&1 &
+server_pid=$!
+deadline=$((SECONDS + 30))
+while :; do
+  address=$(sed -n 's|^listening \(ws://127\.0\.0\.1:[0-9][0-9]*\)/rt$|\1|p' "$work/server.log" | head -n 1)
+  [[ -z $address ]] || break
+  if ! kill -0 "$server_pid" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
+    cat "$work/server.log" >&2
+    fail "the server did not start"
+  fi
+  sleep 0.2
+done
+
+cd "$package"
+"${pnpm_cmd[@]}" install --frozen-lockfile || fail "pnpm install failed"
+"${pnpm_cmd[@]}" exec vite build --outDir "$work/dist" --emptyOutDir || fail "vite build failed"
+PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
+preview_pid=$!
+url=http://127.0.0.1:$port/
+deadline=$((SECONDS + 30))
+while :; do
+  if ! kill -0 "$preview_pid" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
+    cat "$work/preview.log" >&2
+    fail "vite preview did not start"
+  fi
+  if node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(500) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$url"; then
+    break
+  fi
+  sleep 0.2
+done
+printf 'Pavia demo: %s\n' "$url"
+wait "$preview_pid"

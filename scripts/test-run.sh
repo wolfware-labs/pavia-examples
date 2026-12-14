@@ -4,9 +4,18 @@ set -euo pipefail
 root=$(cd "$(dirname "$0")/.." && pwd)
 work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-test-run.XXXXXX")
 listener=
+launcher=
 cases=0
 
 cleanup() {
+  local pid_file
+  for pid_file in "$work/server.pid" "$work/preview.pid"; do
+    [[ ! -s $pid_file ]] || kill "$(cat "$pid_file")" 2>/dev/null || true
+  done
+  if [[ -n $launcher ]]; then
+    kill "$launcher" 2>/dev/null || true
+    wait "$launcher" 2>/dev/null || true
+  fi
   if [[ -n $listener ]]; then
     kill "$listener" 2>/dev/null || true
     wait "$listener" 2>/dev/null || true
@@ -99,15 +108,39 @@ tool=${0##*/}
 printf '%s %s\n' "$tool" "$*" >> "$TOOL_LOG"
 case $tool in
   rustc) echo "${RUSTC_VERSION-rustc 1.96.0 (abc 2026-05-28)}" ;;
-  cargo) echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}" ;;
+  cargo)
+    if [[ $1 == --version ]]; then echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}"; exit; fi
+    [[ $PWD == "$FIXTURE/demo/server" && $# == 2 && $2 == --locked ]] || exit 2
+    case $1 in
+      build) echo 'stub cargo progress' >&2; [[ ${FAIL_STEP:-} != cargo ]] ;;
+      run) exec "$REAL_NODE" "$STUB_DIR/serve.cjs" server ;;
+      *) exit 2 ;;
+    esac ;;
   node)
     [[ ${BROKEN_NODE:-0} == 0 ]] || exit 1
     if [[ ${1:-} == --version ]]; then echo "${NODE_VERSION-v24.0.0}"; else exec "$REAL_NODE" "$@"; fi
     ;;
   uname) echo "${TEST_OS-Linux}" ;;
   cc|xcode-select) exit "${LINKER_EXIT-0}" ;;
-  pnpm) echo "${PNPM_VERSION-12.24.0}" ;;
-  npx) exit 1 ;;
+  pnpm|npx)
+    if [[ $tool == pnpm && $1 == --version ]]; then echo "${PNPM_VERSION-12.24.0}"; exit; fi
+    if [[ $tool == npx ]]; then
+      [[ $1 == --yes && $2 == pnpm@12.24.0 ]] || exit 2
+      shift 2
+    fi
+    [[ $PWD == "$FIXTURE/demo/web" ]] || exit 2
+    case "$1 ${2:-} ${3:-}" in
+      'install --frozen-lockfile ') echo 'stub pnpm install'; [[ $# == 2 && ${FAIL_STEP:-} != install ]] ;;
+      'exec vite build')
+        echo 'stub vite build'
+        [[ $# == 6 && $4 == --outDir && $6 == --emptyOutDir && ${FAIL_STEP:-} != vite ]] || exit 1
+        mkdir "$5" && touch "$5/index.html" ;;
+      'exec vite preview')
+        [[ $# == 10 && $4 == --outDir && -f $5/index.html && $6 == --host && $7 == 127.0.0.1 &&
+           $8 == --port && $9 != 0 && ${10} == --strictPort ]] || exit 2
+        exec "$REAL_NODE" "$STUB_DIR/serve.cjs" preview "$9" ;;
+      *) exit 2 ;;
+    esac ;;
 esac
 STUB
 chmod +x "$work/tool-stub"
@@ -179,4 +212,73 @@ check "pnpm and npx missing" 1 'pnpm 12 or npx is required'
 ln -s "$work/tool-stub" "$bin/pnpm"
 ln -s "$work/tool-stub" "$bin/npx"
 RUSTC_VERSION=bad NODE_VERSION=bad check "reports two broken tools together" 1 'rustc' 'node'
+
+export FIXTURE=$fixture STUB_DIR=$work
+for tool in mkdir mktemp rm sleep head touch; do
+  ln -s "$(command -v "$tool")" "$bin/$tool"
+done
+cat > "$work/serve.cjs" <<'STUB'
+const fs = require("node:fs");
+const http = require("node:http");
+const [role, port] = process.argv.slice(2);
+const dir = process.env.STUB_DIR;
+if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
+const server = http.createServer((req, res) => res.end(role));
+server.listen(Number(port || 0), "127.0.0.1", () => {
+  fs.writeFileSync(dir + "/" + role + ".pid", String(process.pid));
+  if (role === "server") {
+    const address = "ws://127.0.0.1:" + server.address().port;
+    fs.writeFileSync(dir + "/address", address);
+    console.log("listening " + address + "/rt");
+  }
+});
+STUB
+
+serve() {
+  local manager=$1 deadline=$((SECONDS + 15)) url step
+  : > "$TOOL_LOG"
+  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 &
+  launcher=$!
+  while ! grep -Eq '^Pavia demo: http://127\.0\.0\.1:[1-9][0-9]*/$' "$work/output"; do
+    if ! kill -0 "$launcher" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
+      cat "$work/output" >&2
+      fail "launcher did not print a ready address through $manager"
+    fi
+    sleep 0.05
+  done
+  url=$(sed -n 's/^Pavia demo: //p' "$work/output")
+  "$REAL_NODE" -e 'fetch(process.argv[1]).then(r => r.text()).then(t => { if (t !== "preview") process.exit(1); })' "$url" || fail "page unavailable"
+  grep -Fq 'minutes' "$work/output" && grep -Fq 'stub cargo progress' "$work/output" || fail "build progress missing"
+  for step in 'install --frozen-lockfile' 'exec vite build' 'exec vite preview'; do
+    grep -Fq "$manager $step" "$TOOL_LOG" || fail "expected $manager $step"
+  done
+  kill "$(cat "$work/preview.pid")"
+  wait "$launcher" || true
+  launcher=
+  rm -f "$work/preview.pid"
+  if kill -0 "$(cat "$work/server.pid")" 2>/dev/null; then fail "server left running"; fi
+  rm "$work/server.pid"
+  passed "build and serve through $manager"
+}
+
+serve pnpm
+rm "$bin/pnpm"
+serve 'npx --yes pnpm@12.24.0'
+ln -s "$work/tool-stub" "$bin/pnpm"
+for step in cargo install vite; do
+  case $step in
+    cargo) command_name='cargo build'; tool_output='stub cargo progress' ;;
+    install) command_name='pnpm install'; tool_output='stub pnpm install' ;;
+    vite) command_name='vite build'; tool_output='stub vite build' ;;
+  esac
+  code=0
+  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
+  [[ $code == 1 ]] && grep -Fq "run.sh: $command_name failed" "$work/output" && grep -Fq "$tool_output" "$work/output" ||
+    { cat "$work/output" >&2; fail "missing $command_name failure"; }
+  if [[ -s $work/server.pid ]]; then
+    if kill -0 "$(cat "$work/server.pid")" 2>/dev/null; then fail "$command_name left server running"; fi
+    rm "$work/server.pid"
+  fi
+  passed "$command_name failure"
+done
 printf 'test-run: %d cases passed\n' "$cases"
