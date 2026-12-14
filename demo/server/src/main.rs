@@ -1,0 +1,62 @@
+mod dashboard;
+mod greeting;
+
+use std::sync::Arc;
+
+use pavia_server::auth::{AllowAll, Permissive};
+use pavia_server::methods::{Handler, MethodRegistry, StatusError};
+use pavia_server::proto::error::ErrorStatus;
+use pavia_server::proto::registry::StatusCode;
+use pavia_server::proto::session::Config as SessionConfig;
+use pavia_server::session;
+use pavia_server::sessions::Registry;
+use pavia_server::websocket::{Config, Endpoint, Transport};
+use tokio::net::TcpListener;
+
+fn invalid_argument(message: String) -> StatusError {
+  let invalid = ErrorStatus::try_from(StatusCode::InvalidArgument).expect("INVALID_ARGUMENT is an error status");
+  StatusError::new(invalid, message)
+}
+
+fn methods() -> anyhow::Result<MethodRegistry<Handler>> {
+  let mut methods = MethodRegistry::new();
+  greeting::register(&mut methods)?;
+  dashboard::register(&mut methods)?;
+  Ok(methods)
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+  let config = SessionConfig::default().validate()?;
+  let methods = Arc::new(methods()?);
+  let sessions = Arc::new(Registry::new());
+  let endpoint = Endpoint::new(Config::new("/rt", &config), move |transport: Transport| {
+    let methods = Arc::clone(&methods);
+    let sessions = Arc::clone(&sessions);
+    async move {
+      session::run(transport, &sessions, &methods, &Permissive, &Arc::new(AllowAll)).await;
+    }
+  });
+  let addr = std::env::var("PAVIA_ADDR").unwrap_or_else(|_| "127.0.0.1:0".to_owned());
+  let listener = TcpListener::bind(&addr).await?;
+  println!("listening ws://{}/rt", listener.local_addr()?);
+  endpoint.serve(listener).await?;
+  Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+  use pavia_server::methods::{HandlerError, StatusError};
+  use pavia_server::proto::data::Value;
+
+  pub(super) fn status(error: HandlerError) -> StatusError {
+    let HandlerError::Status(error) = error else {
+      panic!("expected a deliberate error");
+    };
+    error
+  }
+
+  pub(super) fn text(value: &str) -> Value {
+    Value::Text(value.to_owned())
+  }
+}
