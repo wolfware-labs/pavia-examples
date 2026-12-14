@@ -1,3 +1,5 @@
+//! Start the binary with an external `PAVIA_ADDR` and check that it still accepts connections on a nonzero loopback port.
+
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
 use std::process::{Command, Stdio};
