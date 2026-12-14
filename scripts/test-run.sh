@@ -118,6 +118,9 @@ case $tool in
     esac ;;
   node)
     [[ ${BROKEN_NODE:-0} == 0 ]] || exit 1
+    if [[ ${FAIL_STEP:-} == preview-timeout && ${2:-} == *AbortSignal.timeout* ]]; then
+      : > "$STUB_DIR/probing"
+    fi
     if [[ ${1:-} == --version ]]; then echo "${NODE_VERSION-v24.0.0}"; else exec "$REAL_NODE" "$@"; fi
     ;;
   uname) echo "${TEST_OS-Linux}" ;;
@@ -130,7 +133,10 @@ case $tool in
     fi
     [[ $PWD == "$FIXTURE/demo/web" ]] || exit 2
     case "$1 ${2:-} ${3:-}" in
-      'install --frozen-lockfile ') echo 'stub pnpm install'; [[ $# == 2 && ${FAIL_STEP:-} != install ]] ;;
+      'install --frozen-lockfile ')
+        echo 'stub pnpm install'
+        if [[ ${FAIL_STEP:-} == slow-install ]]; then sleep 8; fi
+        [[ $# == 2 && ${FAIL_STEP:-} != install ]] ;;
       'exec vite build')
         echo 'stub vite build'
         [[ $# == 6 && $4 == --outDir && $6 == --emptyOutDir && ${FAIL_STEP:-} != vite ]] || exit 1
@@ -319,6 +325,59 @@ for step in cargo install vite; do
   fi
   passed "$command_name failure"
 done
+for step in slow-install preview-timeout; do
+  FAIL_STEP=$step PAVIA_DEMO_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
+import errno
+import os
+from pathlib import Path
+import pty
+import select
+import signal
+import sys
+import time
+
+bash, script, bin_dir = sys.argv[1:]
+step = os.environ["FAIL_STEP"]
+directory = Path(os.environ["STUB_DIR"])
+pid, terminal = pty.fork()
+if pid == 0:
+    os.environ["PATH"] = bin_dir
+    os.execv(bash, [bash, script])
+
+output = bytearray()
+deadline = time.monotonic() + 15
+sent = False
+status = None
+try:
+    while time.monotonic() < deadline:
+        if select.select([terminal], [], [], 0.02)[0]:
+            try:
+                output.extend(os.read(terminal, 4096))
+            except OSError as error:
+                if error.errno != errno.EIO:
+                    raise
+        done, result = os.waitpid(pid, os.WNOHANG)
+        if done:
+            status = os.waitstatus_to_exitcode(result)
+            break
+        ready = (b"stub pnpm install" in output if step == "slow-install"
+                 else (directory / "preview.pid").exists() and (directory / "probing").exists())
+        if ready and not sent:
+            os.write(terminal, b"\x03")
+            sent = True
+            deadline = time.monotonic() + 5
+finally:
+    if status is None:
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+    os.close(terminal)
+if not sent or status != 130 or b"Pavia demo:" in output:
+    sys.exit(f"terminal Ctrl-C during {step}: expected exit 130, got {status}\n{output.decode(errors='replace')}")
+PTY
+  check_stopped
+  passed "terminal Ctrl-C during $step"
+done
+
 serve pnpm INT
 serve pnpm TERM
 for step in server-exit server-timeout preview-timeout; do

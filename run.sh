@@ -148,45 +148,46 @@ stop() {
 trap stop EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-set -m
+ready_within=30
+wait_until_ready() {
+  local pid=$1 log=$2 stopped=$3 timed_out=$4 deadline=$((SECONDS + ready_within))
+  shift 4
+  while kill -0 "$pid" 2>/dev/null; do
+    if "$@"; then return 0; fi
+    if [[ $SECONDS -ge $deadline ]]; then
+      cat "$log" >&2
+      fail "$timed_out within $ready_within s"
+    fi
+    sleep 0.2
+  done
+  cat "$log" >&2
+  fail "$stopped"
+}
+
+server_ready() {
+  address=$(sed -n 's|^listening \(ws://127\.0\.0\.1:[0-9][0-9]*\)/rt$|\1|p' "$work/server.log" | head -n 1)
+  [[ -n $address ]]
+}
+
+preview_ready() {
+  node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(500) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$url"
+}
+
 : > "$work/server.log"
+set -m
 cargo run --locked > "$work/server.log" 2>&1 &
 server_pid=$!
-deadline=$((SECONDS + 30))
-while :; do
-  address=$(sed -n 's|^listening \(ws://127\.0\.0\.1:[0-9][0-9]*\)/rt$|\1|p' "$work/server.log" | head -n 1)
-  [[ -z $address ]] || break
-  if ! kill -0 "$server_pid" 2>/dev/null; then
-    cat "$work/server.log" >&2
-    fail "the server stopped before it listened"
-  fi
-  if [[ $SECONDS -ge $deadline ]]; then
-    cat "$work/server.log" >&2
-    fail "the server did not listen within 30 s"
-  fi
-  sleep 0.2
-done
+set +m
+wait_until_ready "$server_pid" "$work/server.log" "the server stopped before it listened" "the server did not listen" server_ready
 
 cd "$package"
 "${pnpm_cmd[@]}" install --frozen-lockfile || fail "pnpm install failed"
 "${pnpm_cmd[@]}" exec vite build --outDir "$work/dist" --emptyOutDir || fail "vite build failed"
+set -m
 PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
 preview_pid=$!
+set +m
 url=http://127.0.0.1:$port/
-deadline=$((SECONDS + 30))
-while :; do
-  if ! kill -0 "$preview_pid" 2>/dev/null; then
-    cat "$work/preview.log" >&2
-    fail "vite preview stopped before it answered"
-  fi
-  if [[ $SECONDS -ge $deadline ]]; then
-    cat "$work/preview.log" >&2
-    fail "vite preview did not answer within 30 s"
-  fi
-  if node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(500) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$url"; then
-    break
-  fi
-  sleep 0.2
-done
+wait_until_ready "$preview_pid" "$work/preview.log" "vite preview stopped before it answered" "vite preview did not answer" preview_ready
 printf 'Pavia demo: %s\n' "$url"
 wait "$preview_pid"
