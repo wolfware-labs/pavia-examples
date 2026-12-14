@@ -1,3 +1,8 @@
+//! `callback/request() -> bool` calls `callback/confirm(question: string) -> bool` on the
+//! caller's session. A yes queues `callback/notice(text: string)` with the elapsed time.
+//! The request returns true when the notification is queued. A refusal, a failed confirmation,
+//! or a timeout returns false. The default timeout is 30 seconds.
+
 use std::time::{Duration, Instant};
 
 use anyhow::Context;

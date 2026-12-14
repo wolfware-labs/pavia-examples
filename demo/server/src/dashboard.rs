@@ -1,3 +1,7 @@
+//! `dashboard/readings() -> stream Reading` sends a tick and a value every 300 milliseconds.
+//! The value follows a triangle wave from 10 to 90 and back every 40 ticks. The stream ends
+//! after 1000 readings. The dashboard can cancel earlier and receive a `CANCELLED` status.
+
 use std::time::Duration;
 
 use pavia_server::contract::Contract;

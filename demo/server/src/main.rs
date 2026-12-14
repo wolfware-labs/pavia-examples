@@ -1,3 +1,10 @@
+//! The WebSocket server for the four panels in `demo/web`. Run `./run.sh` from the repository root
+//! to start the server and the page together. The server binds to a free port on `127.0.0.1` and
+//! prints `listening ws://127.0.0.1:<port>/rt` for the launcher to use as its proxy target.
+//!
+//! `PAVIA_DEMO_CONFIRM_MS` sets the callback confirmation timeout in milliseconds. It defaults to
+//! 30000. An empty value, zero, or anything other than a positive whole number stops startup.
+
 mod callback;
 mod chat;
 mod dashboard;

@@ -1,3 +1,7 @@
+//! `greeting/hello(name: string) -> string` trims the name and replies with `Hello, <name>!`.
+//! An empty name or one longer than 40 characters returns `INVALID_ARGUMENT`. The typed
+//! `NameError` detail lets the greeting panel explain which limit the name hit.
+
 use pavia_server::contract::Contract;
 use pavia_server::methods::{Handler, HandlerError, MethodEntry, MethodRegistry, RegisterError};
 use pavia_server::proto::data::Value;

@@ -1,3 +1,7 @@
+//! `chat/echo(stream string) -> stream string` echoes each incoming line on the same call.
+//! The stream ends when the caller finishes sending. A line longer than 500 characters ends
+//! the call with `INVALID_ARGUMENT`.
+
 use pavia_server::methods::{
   Accepts, Handler, HandlerContext, HandlerError, MethodEntry, MethodRegistry, RegisterError, Yields,
 };
