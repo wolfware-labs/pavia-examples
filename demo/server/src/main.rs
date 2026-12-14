@@ -40,7 +40,7 @@ fn methods(confirm_within: Duration) -> anyhow::Result<MethodRegistry<Handler>> 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
   let config = SessionConfig::default().validate()?;
-  let confirm_within = callback::confirm_deadline(std::env::var(callback::CONFIRM_DEADLINE_ENV).ok().as_deref())?;
+  let confirm_within = callback::confirm_deadline(std::env::var_os(callback::CONFIRM_DEADLINE_ENV).as_deref())?;
   let methods = Arc::new(methods(confirm_within)?);
   let sessions = Arc::new(Registry::new());
   let endpoint = Endpoint::new(Config::new("/rt", &config), move |transport: Transport| {

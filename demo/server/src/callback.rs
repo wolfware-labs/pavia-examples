@@ -3,6 +3,7 @@
 //! The request returns true when the notification is queued. A refusal, a failed confirmation,
 //! or a timeout returns false. The default timeout is 30 seconds.
 
+use std::ffi::OsStr;
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
@@ -14,10 +15,13 @@ const CONFIRM_DEADLINE: Duration = Duration::from_secs(30);
 pub(super) const CONFIRM_DEADLINE_ENV: &str = "PAVIA_DEMO_CONFIRM_MS";
 const QUESTION: &str = "May I send you a notification?";
 
-pub(super) fn confirm_deadline(setting: Option<&str>) -> anyhow::Result<Duration> {
+pub(super) fn confirm_deadline(setting: Option<&OsStr>) -> anyhow::Result<Duration> {
   match setting {
     None => Ok(CONFIRM_DEADLINE),
-    Some(text) => {
+    Some(setting) => {
+      let text = setting
+        .to_str()
+        .with_context(|| format!("{CONFIRM_DEADLINE_ENV} is {setting:?}, not valid UTF-8"))?;
       let milliseconds: u64 = text
         .trim()
         .parse()
@@ -69,6 +73,7 @@ pub(super) fn register(methods: &mut MethodRegistry<Handler>, confirm_within: Du
 
 #[cfg(test)]
 mod tests {
+  use std::ffi::OsStr;
   use std::num::{IntErrorKind, ParseIntError};
   use std::time::Duration;
 
@@ -81,8 +86,11 @@ mod tests {
 
   #[test]
   fn reads_the_confirm_deadline_in_milliseconds() {
-    assert_eq!(confirm_deadline(Some("2000")).unwrap(), Duration::from_secs(2));
-    assert_eq!(confirm_deadline(Some(" 250 ")).unwrap(), Duration::from_millis(250));
+    assert_eq!(confirm_deadline(Some(OsStr::new("2000"))).unwrap(), Duration::from_secs(2));
+    assert_eq!(
+      confirm_deadline(Some(OsStr::new(" 250 "))).unwrap(),
+      Duration::from_millis(250)
+    );
   }
 
   #[test]
@@ -92,7 +100,7 @@ mod tests {
       ("", IntErrorKind::Empty),
       ("-5", IntErrorKind::InvalidDigit),
     ] {
-      let error = confirm_deadline(Some(text)).unwrap_err();
+      let error = confirm_deadline(Some(OsStr::new(text))).unwrap_err();
       assert_eq!(
         error.to_string(),
         format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not a whole number of milliseconds"),
@@ -103,10 +111,19 @@ mod tests {
     }
   }
 
+  #[cfg(unix)]
+  #[test]
+  fn refuses_a_confirm_deadline_that_is_not_utf8() {
+    use std::os::unix::ffi::OsStrExt;
+
+    let error = confirm_deadline(Some(OsStr::from_bytes(b"\xff"))).unwrap_err();
+    assert_eq!(error.to_string(), r#"PAVIA_DEMO_CONFIRM_MS is "\xFF", not valid UTF-8"#);
+  }
+
   #[test]
   fn refuses_a_confirm_deadline_of_zero() {
     for text in ["0", " 0 "] {
-      let error = confirm_deadline(Some(text)).unwrap_err();
+      let error = confirm_deadline(Some(OsStr::new(text))).unwrap_err();
       assert_eq!(
         format!("{error:#}"),
         format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not above 0 milliseconds"),
