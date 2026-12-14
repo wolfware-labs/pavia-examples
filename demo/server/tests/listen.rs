@@ -40,3 +40,37 @@ fn listens_on_localhost_even_with_an_external_address_in_the_environment() {
   reader.join().unwrap();
   assert!(connection.is_some(), "expected a listening loopback endpoint, got {result:?}");
 }
+
+#[cfg(unix)]
+#[test]
+fn rejects_a_non_utf8_confirm_deadline_at_startup() {
+  use std::ffi::OsStr;
+  use std::os::unix::ffi::OsStrExt;
+  use std::time::Instant;
+
+  let mut server = Command::new(env!("CARGO_BIN_EXE_pavia-demo-server"))
+    .env("PAVIA_DEMO_CONFIRM_MS", OsStr::from_bytes(b"\xff"))
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let deadline = Instant::now() + Duration::from_secs(5);
+  while server.try_wait().unwrap().is_none() && Instant::now() < deadline {
+    thread::sleep(Duration::from_millis(10));
+  }
+  if server.try_wait().unwrap().is_none() {
+    server.kill().unwrap();
+  }
+  let output = server.wait_with_output().unwrap();
+  assert_eq!(
+    output.status.code(),
+    Some(1),
+    "server stdout: {}",
+    String::from_utf8_lossy(&output.stdout)
+  );
+  let stderr = String::from_utf8(output.stderr).unwrap();
+  assert!(
+    stderr.contains(r#"PAVIA_DEMO_CONFIRM_MS is "\xFF", not valid UTF-8"#),
+    "{stderr}"
+  );
+}
