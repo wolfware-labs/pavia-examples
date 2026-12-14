@@ -6,6 +6,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 import { createInterface } from "node:readline";
+import { clearTimeout, setTimeout } from "node:timers";
+import { stripVTControlCharacters } from "node:util";
 import { fileURLToPath, URL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -28,25 +30,34 @@ describe("vite preview /rt upgrades", () => {
     await once(backend, "listening");
     outDir = await mkdtemp(join(tmpdir(), "pavia-preview-test-"));
     const web = fileURLToPath(new URL("../", import.meta.url));
+    const env = { ...process.env, NO_COLOR: "1", PAVIA_DEMO_SERVER: `ws://${host}:${backend.address().port}` };
+    delete env.FORCE_COLOR;
     preview = spawn(process.execPath, [
       "node_modules/vite/bin/vite.js", "preview", "--host", host, "--port", "0", "--strictPort", "--outDir", outDir,
     ], {
       cwd: web,
-      env: { ...process.env, FORCE_COLOR: "0", PAVIA_DEMO_SERVER: `ws://${host}:${backend.address().port}` },
-      stdio: ["ignore", "pipe", "inherit"],
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
     });
     exited = once(preview, "exit");
+    let output = "";
+    for (const stream of [preview.stdout, preview.stderr]) {
+      stream.setEncoding("utf8").on("data", chunk => { output += chunk; });
+    }
     const lines = createInterface({ input: preview.stdout });
+    const timer = setTimeout(() => lines.close(), 5000);
     try {
       for await (const line of lines) {
-        const match = line.match(/Local:\s+http:\/\/127\.0\.0\.1:(\d+)\//);
+        const match = stripVTControlCharacters(line).match(/Local:\s+http:\/\/127\.0\.0\.1:(\d+)\//);
         if (match) {
           pagePort = Number(match[1]);
           return;
         }
       }
-      throw new Error("vite preview exited before reporting its port");
+      const log = stripVTControlCharacters(output).trim() || "(no output)";
+      throw new Error(`vite preview did not print its Local: URL within 5 seconds. Output:\n${log}`);
     } finally {
+      clearTimeout(timer);
       lines.close();
     }
   });
