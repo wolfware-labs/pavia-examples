@@ -253,6 +253,12 @@ const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 const failure = process.env.FAIL_STEP;
+if (role === "preview" && failure === "slow-stop") {
+  process.once("SIGTERM", () => {
+    fs.writeFileSync(dir + "/preview-stopping", "");
+    setTimeout(() => process.exit(0), 1000);
+  });
+}
 if (role === "server" && failure === "server-dies") {
   const stop = dir + "/stop-server";
   const timer = setInterval(() => {
@@ -320,6 +326,14 @@ serve() {
   else
     [[ -s $work/server.pid && -s $work/preview.pid && -n $(ls -A "$TMPDIR") ]] || fail "missing running fixtures"
     kill "-$signal" "$launcher"
+    if [[ ${FAIL_STEP:-} == slow-stop ]]; then
+      deadline=$((SECONDS + 5))
+      while [[ ! -f $work/preview-stopping ]]; do
+        if ! kill -0 "$launcher" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then fail "preview did not begin shutdown"; fi
+        sleep 0.05
+      done
+      kill -INT "$launcher" || fail "launcher exited before the second interrupt"
+    fi
   fi
   deadline=$((SECONDS + 5))
   while kill -0 "$launcher" 2>/dev/null; do
@@ -421,4 +435,5 @@ done
 
 serve pnpm INT
 serve pnpm TERM
+FAIL_STEP=slow-stop serve pnpm INT
 printf 'test-run: %d cases passed\n' "$cases"
