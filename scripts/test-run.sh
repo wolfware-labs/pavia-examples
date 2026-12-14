@@ -213,7 +213,8 @@ ln -s "$work/tool-stub" "$bin/pnpm"
 ln -s "$work/tool-stub" "$bin/npx"
 RUSTC_VERSION=bad NODE_VERSION=bad check "reports two broken tools together" 1 'rustc' 'node'
 
-export FIXTURE=$fixture STUB_DIR=$work
+export FIXTURE=$fixture STUB_DIR=$work TMPDIR=$work/tmp
+mkdir "$TMPDIR"
 for tool in mkdir mktemp rm sleep head touch; do
   ln -s "$(command -v "$tool")" "$bin/$tool"
 done
@@ -223,19 +224,40 @@ const http = require("node:http");
 const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
-const server = http.createServer((req, res) => res.end(role));
+const failure = process.env.FAIL_STEP;
+if (role === "server" && failure === "server-exit") {
+  console.error("stub server exited early");
+  process.exit(1);
+}
+if (role === "server" && failure === "server-timeout") console.error("stub server awaiting readiness");
+if (role === "preview" && failure === "preview-timeout") console.error("stub preview pending HTTP");
+const server = http.createServer((req, res) => {
+  if (failure !== "preview-timeout") res.end(role);
+});
 server.listen(Number(port || 0), "127.0.0.1", () => {
   fs.writeFileSync(dir + "/" + role + ".pid", String(process.pid));
   if (role === "server") {
     const address = "ws://127.0.0.1:" + server.address().port;
     fs.writeFileSync(dir + "/address", address);
-    console.log("listening " + address + "/rt");
+    if (failure !== "server-timeout") console.log("listening " + address + "/rt");
   }
 });
 STUB
 
+check_stopped() {
+  local file
+  for file in "$work/server.pid" "$work/preview.pid"; do
+    if [[ -s $file ]]; then
+      if kill -0 "$(cat "$file")" 2>/dev/null; then fail "still running: $file"; fi
+      rm "$file"
+    fi
+  done
+  [[ -z $(ls -A "$TMPDIR") ]] || fail "launcher left temporary files"
+}
+
+set -m
 serve() {
-  local manager=$1 deadline=$((SECONDS + 15)) url step
+  local manager=$1 signal=${2:-} deadline=$((SECONDS + 15)) url step code=0 expected
   : > "$TOOL_LOG"
   PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 &
   launcher=$!
@@ -252,13 +274,25 @@ serve() {
   for step in 'install --frozen-lockfile' 'exec vite build' 'exec vite preview'; do
     grep -Fq "$manager $step" "$TOOL_LOG" || fail "expected $manager $step"
   done
-  kill "$(cat "$work/preview.pid")"
-  wait "$launcher" || true
+  if [[ -z $signal ]]; then
+    kill "$(cat "$work/preview.pid")"
+  else
+    [[ -s $work/server.pid && -s $work/preview.pid && -n $(ls -A "$TMPDIR") ]] || fail "missing running fixtures"
+    kill "-$signal" "$launcher"
+    deadline=$((SECONDS + 5))
+    while kill -0 "$launcher" 2>/dev/null; do
+      [[ $SECONDS -lt $deadline ]] || fail "launcher ignored $signal"
+      sleep 0.05
+    done
+  fi
+  wait "$launcher" || code=$?
   launcher=
-  rm -f "$work/preview.pid"
-  if kill -0 "$(cat "$work/server.pid")" 2>/dev/null; then fail "server left running"; fi
-  rm "$work/server.pid"
-  passed "build and serve through $manager"
+  if [[ -n $signal ]]; then
+    case $signal in INT) expected=130 ;; TERM) expected=143 ;; esac
+    [[ $code == "$expected" ]] || fail "$signal expected exit $expected, got $code"
+  fi
+  check_stopped
+  passed "build and serve through $manager${signal:+ then stop on $signal}"
 }
 
 serve pnpm
@@ -280,5 +314,20 @@ for step in cargo install vite; do
     rm "$work/server.pid"
   fi
   passed "$command_name failure"
+done
+serve pnpm INT
+serve pnpm TERM
+for step in server-exit server-timeout preview-timeout; do
+  case $step in
+    server-exit) message='server stopped before it listened'; log='stub server exited early' ;;
+    server-timeout) message='server did not listen within 30 s'; log='stub server awaiting readiness' ;;
+    preview-timeout) message='vite preview did not answer within 30 s'; log='stub preview pending HTTP' ;;
+  esac
+  code=0
+  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
+  [[ $code == 1 ]] && grep -Fq "$message" "$work/output" && grep -Fq "$log" "$work/output" ||
+    { cat "$work/output" >&2; fail "missing $step diagnostic"; }
+  check_stopped
+  passed "$step prints the log and stops"
 done
 printf 'test-run: %d cases passed\n' "$cases"

@@ -135,6 +135,8 @@ server_pid=
 preview_pid=
 stop() {
   local pid
+  trap - EXIT
+  trap '' INT TERM
   for pid in "$preview_pid" "$server_pid"; do
     if [[ -n $pid ]]; then
       kill -- "-$pid" 2>/dev/null || true
@@ -144,16 +146,23 @@ stop() {
   rm -rf "$work"
 }
 trap stop EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 set -m
+: > "$work/server.log"
 cargo run --locked > "$work/server.log" 2>&1 &
 server_pid=$!
 deadline=$((SECONDS + 30))
 while :; do
   address=$(sed -n 's|^listening \(ws://127\.0\.0\.1:[0-9][0-9]*\)/rt$|\1|p' "$work/server.log" | head -n 1)
   [[ -z $address ]] || break
-  if ! kill -0 "$server_pid" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
+  if ! kill -0 "$server_pid" 2>/dev/null; then
     cat "$work/server.log" >&2
-    fail "the server did not start"
+    fail "the server stopped before it listened"
+  fi
+  if [[ $SECONDS -ge $deadline ]]; then
+    cat "$work/server.log" >&2
+    fail "the server did not listen within 30 s"
   fi
   sleep 0.2
 done
@@ -166,9 +175,13 @@ preview_pid=$!
 url=http://127.0.0.1:$port/
 deadline=$((SECONDS + 30))
 while :; do
-  if ! kill -0 "$preview_pid" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
+  if ! kill -0 "$preview_pid" 2>/dev/null; then
     cat "$work/preview.log" >&2
-    fail "vite preview did not start"
+    fail "vite preview stopped before it answered"
+  fi
+  if [[ $SECONDS -ge $deadline ]]; then
+    cat "$work/preview.log" >&2
+    fail "vite preview did not answer within 30 s"
   fi
   if node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(500) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$url"; then
     break
