@@ -15,7 +15,20 @@ function serverOrigin(value) {
   return url.origin;
 }
 
+/**
+ * Forward requests from http://127.0.0.1 or http://localhost at the socket's local port.
+ * Refuse every other Origin, including a missing header.
+ */
+export function refuseForeignOrigin({ headers, socket }) {
+  const port = socket.localPort;
+  if (port && (headers.origin === `http://127.0.0.1:${port}` || headers.origin === `http://localhost:${port}`)) {
+    return undefined;
+  }
+  return false;
+}
+
 export default defineConfig(({ command }) => ({
-  server:
-    command === "serve" ? { proxy: { "/rt": { target: serverOrigin(process.env[SERVER_VARIABLE]), ws: true } } } : {},
+  server: command === "serve" ? {
+    proxy: { "/rt": { target: serverOrigin(process.env[SERVER_VARIABLE]), ws: true, bypass: refuseForeignOrigin } },
+  } : {},
 }));
