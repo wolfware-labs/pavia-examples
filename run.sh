@@ -190,4 +190,14 @@ set +m
 url=http://127.0.0.1:$port/
 wait_until_ready "$preview_pid" "$work/preview.log" "vite preview stopped before it answered" "vite preview did not answer" preview_ready
 printf 'Pavia demo: %s\n' "$url"
-wait "$preview_pid"
+while :; do
+  if ! kill -0 "$server_pid" 2>/dev/null; then
+    cat "$work/server.log" >&2
+    fail "the server stopped"
+  fi
+  if ! kill -0 "$preview_pid" 2>/dev/null; then
+    cat "$work/preview.log" >&2
+    fail "vite preview stopped"
+  fi
+  sleep 0.2
+done

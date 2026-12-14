@@ -231,6 +231,15 @@ const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 const failure = process.env.FAIL_STEP;
+if (role === "server" && failure === "server-dies") {
+  const stop = dir + "/stop-server";
+  const timer = setInterval(() => {
+    if (!fs.existsSync(stop)) return;
+    clearInterval(timer);
+    console.error("stub server stopping");
+    process.exit(1);
+  }, 50);
+}
 if (role === "server" && failure === "server-exit") {
   console.error("stub server exited early");
   process.exit(1);
@@ -282,27 +291,37 @@ serve() {
   for step in 'install --frozen-lockfile' 'exec vite build' 'exec vite preview'; do
     grep -Fq "$manager $step" "$TOOL_LOG" || fail "expected $manager $step"
   done
-  if [[ -z $signal ]]; then
+  if [[ ${FAIL_STEP:-} == server-dies ]]; then
+    touch "$work/stop-server"
+  elif [[ -z $signal ]]; then
     kill "$(cat "$work/preview.pid")"
   else
     [[ -s $work/server.pid && -s $work/preview.pid && -n $(ls -A "$TMPDIR") ]] || fail "missing running fixtures"
     kill "-$signal" "$launcher"
-    deadline=$((SECONDS + 5))
-    while kill -0 "$launcher" 2>/dev/null; do
-      [[ $SECONDS -lt $deadline ]] || fail "launcher ignored $signal"
-      sleep 0.05
-    done
   fi
+  deadline=$((SECONDS + 5))
+  while kill -0 "$launcher" 2>/dev/null; do
+    [[ $SECONDS -lt $deadline ]] || fail "launcher still running after ${signal:-child exit}"
+    sleep 0.05
+  done
   wait "$launcher" || code=$?
   launcher=
   if [[ -n $signal ]]; then
     case $signal in INT) expected=130 ;; TERM) expected=143 ;; esac
     [[ $code == "$expected" ]] || fail "$signal expected exit $expected, got $code"
+  elif [[ ${FAIL_STEP:-} == server-dies ]]; then
+    [[ $code == 1 ]] || fail "server exit expected code 1, got $code"
+    grep -Fxq 'stub server stopping' "$work/output" || fail "missing server log"
+    grep -Fxq 'run.sh: the server stopped' "$work/output" || fail "missing server exit diagnostic"
+  else
+    [[ $code == 1 ]] || fail "preview exit expected code 1, got $code"
+    grep -Fxq 'run.sh: vite preview stopped' "$work/output" || fail "missing preview exit diagnostic"
   fi
   check_stopped
-  passed "build and serve through $manager${signal:+ then stop on $signal}"
+  passed "build and serve through $manager${signal:+ then stop on $signal}${FAIL_STEP:+ ($FAIL_STEP)}"
 }
 
+FAIL_STEP=server-dies serve pnpm
 serve pnpm
 rm "$bin/pnpm"
 serve 'npx --yes pnpm@12.24.0'
