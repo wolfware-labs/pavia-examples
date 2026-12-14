@@ -270,7 +270,9 @@ serve() {
   done
   url=$(sed -n 's/^Pavia demo: //p' "$work/output")
   "$REAL_NODE" -e 'fetch(process.argv[1]).then(r => r.text()).then(t => { if (t !== "preview") process.exit(1); })' "$url" || fail "page unavailable"
-  grep -Fq 'minutes' "$work/output" && grep -Fq 'stub cargo progress' "$work/output" || fail "build progress missing"
+  if ! grep -Fq 'minutes' "$work/output" || ! grep -Fq 'stub cargo progress' "$work/output"; then
+    fail "build progress missing"
+  fi
   for step in 'install --frozen-lockfile' 'exec vite build' 'exec vite preview'; do
     grep -Fq "$manager $step" "$TOOL_LOG" || fail "expected $manager $step"
   done
@@ -307,8 +309,10 @@ for step in cargo install vite; do
   esac
   code=0
   FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
-  [[ $code == 1 ]] && grep -Fq "run.sh: $command_name failed" "$work/output" && grep -Fq "$tool_output" "$work/output" ||
-    { cat "$work/output" >&2; fail "missing $command_name failure"; }
+  if [[ $code != 1 ]] || ! grep -Fq "run.sh: $command_name failed" "$work/output" || ! grep -Fq "$tool_output" "$work/output"; then
+    cat "$work/output" >&2
+    fail "missing $command_name failure"
+  fi
   if [[ -s $work/server.pid ]]; then
     if kill -0 "$(cat "$work/server.pid")" 2>/dev/null; then fail "$command_name left server running"; fi
     rm "$work/server.pid"
@@ -325,8 +329,10 @@ for step in server-exit server-timeout preview-timeout; do
   esac
   code=0
   FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
-  [[ $code == 1 ]] && grep -Fq "$message" "$work/output" && grep -Fq "$log" "$work/output" ||
-    { cat "$work/output" >&2; fail "missing $step diagnostic"; }
+  if [[ $code != 1 ]] || ! grep -Fq "$message" "$work/output" || ! grep -Fq "$log" "$work/output"; then
+    cat "$work/output" >&2
+    fail "missing $step diagnostic"
+  fi
   check_stopped
   passed "$step prints the log and stops"
 done
