@@ -2,8 +2,8 @@
 
 [![CI](https://github.com/wolfware-labs/pavia-examples/actions/workflows/ci.yml/badge.svg)](https://github.com/wolfware-labs/pavia-examples/actions/workflows/ci.yml)
 
-Pavia lets a browser and a server call each other's methods and exchange messages over one connection.
-This demo pairs a TypeScript page with a Rust server. Four panels show the messages behind a greeting, a stream of readings, a chat, and a call from the server. [Pavia project](https://github.com/wolfware-labs/pavia)
+[Pavia](https://github.com/wolfware-labs/pavia) lets a browser and a server call each other's methods and exchange messages over one connection.
+This demo pairs a TypeScript page with a Rust server. Four panels show the messages behind a greeting, a stream of readings, a chat, and a call from the server.
 
 ## Supported systems
 
