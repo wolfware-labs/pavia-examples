@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
@@ -64,12 +64,19 @@ snapshots:
 `,
 };
 
-function fixture(t) {
+function fixture(t, { installed = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), "pavia-pins-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   for (const [relative, contents] of Object.entries(files)) {
     mkdirSync(dirname(join(root, relative)), { recursive: true });
     writeFileSync(join(root, relative), contents);
+  }
+  const script = join(root, "scripts/check-pins.mjs");
+  mkdirSync(dirname(script));
+  copyFileSync(checker, script);
+  if (installed) {
+    const modules = fileURLToPath(new URL("../demo/web/node_modules", import.meta.url));
+    symlinkSync(modules, join(root, "demo/web/node_modules"), "dir");
   }
   return {
     replace(file, original, replacement) {
@@ -81,8 +88,8 @@ function fixture(t) {
     remove(file) {
       rmSync(join(root, file));
     },
-    run() {
-      const { status, stderr, error } = spawnSync(process.execPath, [checker], { cwd: root, encoding: "utf8" });
+    run(cwd = root) {
+      const { status, stderr, error } = spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
       assert.ifError(error);
       return { status, errors: stderr.trim() ? stderr.trim().split("\n") : [] };
     },
@@ -140,4 +147,14 @@ test("reports only the two local dependency sources when all four files exist", 
   assert.equal(result.errors.length, 2);
   assert.ok(result.errors.some((line) => /Cargo\.lock.*pavia-server/.test(line)));
   assert.ok(result.errors.some((line) => /pnpm-lock\.yaml.*@pavia\/client.*file:/.test(line)));
+});
+
+test("explains how to install the parsers in one line", (t) => {
+  const tree = fixture(t, { installed: false });
+  assert.deepEqual(tree.run(), { status: 1, errors: ["check-pins: run pnpm install in demo/web first"] });
+});
+
+test("checks the same files when started outside the repository", (t) => {
+  const tree = fixture(t);
+  assert.deepEqual(tree.run(tmpdir()), { status: 0, errors: [] });
 });

@@ -2,8 +2,18 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 
 const requireWeb = createRequire(new URL("../demo/web/package.json", import.meta.url));
-const { parse: parseToml } = requireWeb("smol-toml");
-const { parseAllDocuments } = requireWeb("yaml");
+function loadParser(name) {
+  try {
+    return requireWeb(name);
+  } catch (error) {
+    if (error.code !== "MODULE_NOT_FOUND") throw error;
+    console.error("check-pins: run pnpm install in demo/web first");
+    process.exit(1);
+  }
+}
+
+const { parse: parseToml } = loadParser("smol-toml");
+const { parseAllDocuments } = loadParser("yaml");
 const manifest = "demo/server/Cargo.toml";
 const cargoLock = "demo/server/Cargo.lock";
 const pkg = "demo/web/package.json";
@@ -16,7 +26,7 @@ const errors = [];
 
 function inspect(file, check) {
   try {
-    return check(readFileSync(file, "utf8"));
+    return check(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
   } catch (error) {
     errors.push(`${file}: ${error.code === "ENOENT" ? "missing file" : error.message.split("\n")[0]}`);
   }
