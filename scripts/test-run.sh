@@ -61,6 +61,10 @@ expect_run() {
     cat "$work/output" >&2
     fail "$label expected exit $expected and [$needle], got $code"
   fi
+  if [[ -n ${exact_output:-} && $(cat "$work/output") != "$exact_output" ]]; then
+    cat "$work/output" >&2
+    fail "$label produced another diagnostic"
+  fi
   [[ ! -s $CARGO_LOG ]] || fail "$label unexpectedly invoked cargo"
   passed "$label"
 }
@@ -80,19 +84,37 @@ for port in '' +1 -1 ' 42' '42 ' 0x10 1.5 65536 000001 12345678901234567890; do
   PAVIA_DEMO_PORT=$port expect_run "invalid port [$port]" 1 "PAVIA_DEMO_PORT is \"$port\", not a port number from 0 to 65535"
 done
 
-node -e '
-  const server = require("node:net").createServer();
-  server.listen(0, "127.0.0.1", () => require("node:fs").writeFileSync(process.argv[1], String(server.address().port)));
-' "$work/port" &
-listener=$!
-deadline=$((SECONDS + 10))
-while [[ ! -s $work/port ]]; do
-  kill -0 "$listener" 2>/dev/null || fail "test listener exited"
-  [[ $SECONDS -lt $deadline ]] || fail "test listener did not bind"
-  sleep 0.05
-done
-port=$(cat "$work/port")
-PAVIA_DEMO_PORT=$port expect_run "occupied loopback port" 1 "port $port is in use"
+occupied_port() {
+  local bind_port=$1 input=$2 label=$3 deadline port
+  rm -f "$work/port"
+  node -e '
+    const server = require("node:net").createServer();
+    const requested = Number(process.argv[1]);
+    const ready = port => require("node:fs").writeFileSync(process.argv[2], String(port));
+    server.on("error", error => {
+      if (requested && error.code === "EADDRINUSE") ready(requested);
+      else throw error;
+    });
+    server.listen(requested, "127.0.0.1", () => ready(server.address().port));
+  ' "$bind_port" "$work/port" &
+  listener=$!
+  deadline=$((SECONDS + 10))
+  while [[ ! -s $work/port ]]; do
+    kill -0 "$listener" 2>/dev/null || fail "test listener exited"
+    [[ $SECONDS -lt $deadline ]] || fail "test listener did not bind"
+    sleep 0.05
+  done
+  port=$(cat "$work/port")
+  local exact_output="run.sh: port $port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
+  PAVIA_DEMO_PORT=${input:-$port} expect_run "$label" 1 "port $port is in use"
+  kill "$listener" 2>/dev/null || true
+  wait "$listener" 2>/dev/null || true
+  listener=
+}
+
+occupied_port 0 '' "occupied loopback port"
+occupied_port 8080 08080 "leading zero denotes a decimal port"
+occupied_port 65535 65535 "highest valid port"
 fixture=$work/project
 mkdir -p "$fixture/demo/server" "$fixture/demo/web"
 cp "$root/run.sh" "$fixture/run.sh"
