@@ -1,4 +1,5 @@
-//! Start the binary with an external `PAVIA_ADDR` and check that it still accepts connections on a nonzero loopback port.
+//! Check that the server listens only on loopback even with an external `PAVIA_ADDR`,
+//! and that a non-UTF-8 `PAVIA_DEMO_CONFIRM_MS` stops startup.
 
 use std::io::{BufRead, BufReader};
 use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
