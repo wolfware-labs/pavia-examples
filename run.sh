@@ -96,7 +96,7 @@ elif [[ $check_only == false ]]; then
     const server = require("node:net").createServer();
     server.on("error", () => process.exitCode = 1);
     server.listen(Number(process.argv[1]), "127.0.0.1", () => {
-      console.log(server.address().port);
+      process.stdout.write(String(server.address().port));
       server.close();
     });
   ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
