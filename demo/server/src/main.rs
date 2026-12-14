@@ -43,8 +43,7 @@ async fn main() -> anyhow::Result<()> {
       session::run(transport, &sessions, &methods, &Permissive, &Arc::new(AllowAll)).await;
     }
   });
-  let addr = std::env::var("PAVIA_ADDR").unwrap_or_else(|_| "127.0.0.1:0".to_owned());
-  let listener = TcpListener::bind(&addr).await?;
+  let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
   println!("listening ws://{}/rt", listener.local_addr()?);
   endpoint.serve(listener).await?;
   Ok(())
