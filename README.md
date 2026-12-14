@@ -114,7 +114,7 @@ node --test scripts/check-pins.test.mjs
 node scripts/check-pins.mjs
 ```
 
-The shell tests exercise startup and shutdown. The last two commands use the dependencies installed in `demo/web` to test the pin checker and check the demo's actual registry pins.
+The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. The last two commands use the dependencies installed in `demo/web` to test the pin checker and check the demo's actual registry pins.
 
 ## Troubleshooting
 
