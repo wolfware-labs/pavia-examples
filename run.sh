@@ -33,18 +33,95 @@ case $system in
   *) fail "runs on Linux and macOS; this is $system" ;;
 esac
 
-[[ ${1:-} != --check ]] || exit 0
+root=$(cd "$(dirname "$0")" && pwd)
+package=$root/demo/web
+check_only=false
+[[ ${1:-} != --check ]] || check_only=true
 
-requested_port=${PAVIA_DEMO_PORT-4173}
-if [[ ! $requested_port =~ ^[0-9]{1,5}$ ]] || (( 10#$requested_port > 65535 )); then
-  fail "PAVIA_DEMO_PORT is \"$requested_port\", not a port number from 0 to 65535"
+if [[ $check_only == false ]]; then
+  requested_port=${PAVIA_DEMO_PORT-4173}
+  if [[ ! $requested_port =~ ^[0-9]{1,5}$ ]] || (( 10#$requested_port > 65535 )); then
+    fail "PAVIA_DEMO_PORT is \"$requested_port\", not a port number from 0 to 65535"
+  fi
+  requested_port=$((10#$requested_port))
 fi
-requested_port=$((10#$requested_port))
-port=$(node -e '
-  const server = require("node:net").createServer();
-  server.on("error", () => process.exitCode = 1);
-  server.listen(Number(process.argv[1]), "127.0.0.1", () => {
-    console.log(server.address().port);
-    server.close();
-  });
-' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
+
+rust_floor=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/demo/server/Cargo.toml")
+[[ $rust_floor =~ ^([0-9]{1,5})\.([0-9]{1,5})$ ]] || fail "demo/server/Cargo.toml has an invalid rust-version: $rust_floor"
+rust_major=$((10#${BASH_REMATCH[1]}))
+rust_minor=$((10#${BASH_REMATCH[2]}))
+installed_node_major=-1
+if node_version=$(node --version 2>/dev/null) && [[ $node_version =~ ^v([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]]; then
+  installed_node_major=$((10#${BASH_REMATCH[1]}))
+fi
+if (( installed_node_major >= 0 )); then
+  node_floor=$(cd "$package" && node -p '(require("./package.json").engines || {}).node') || fail "cannot read demo/web/package.json engines.node"
+  manager=$(cd "$package" && node -p 'require("./package.json").packageManager') || fail "cannot read demo/web/package.json packageManager"
+else
+  node_floor=$(sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
+  manager=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
+fi
+node_range='^>=([0-9]{1,5})$'
+[[ $node_floor =~ $node_range ]] || fail "demo/web/package.json has an invalid engines.node: $node_floor"
+node_major=$((10#${BASH_REMATCH[1]}))
+[[ $manager =~ ^pnpm@([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]] || fail "demo/web/package.json has an invalid packageManager: $manager"
+pnpm_major=${BASH_REMATCH[1]}
+
+problems=0
+problem() {
+  printf 'run.sh: %s\n' "$*" >&2
+  problems=$((problems + 1))
+}
+
+check_rust_tool() {
+  local tool=$1 version pattern
+  pattern="^${tool} ([0-9]{1,5})\.([0-9]{1,5})\.[0-9]+(-(beta(\.[0-9]+)?|nightly))? [(][^()]+[)]$"
+  if ! command -v "$tool" >/dev/null; then
+    problem "$tool $rust_floor or newer is required; install Rust from https://rustup.rs/"
+  elif ! version=$("$tool" --version 2>/dev/null) || [[ ! $version =~ $pattern ]]; then
+    problem "cannot read $tool version; $rust_floor or newer is required; run rustup update stable"
+  elif (( 10#${BASH_REMATCH[1]} < rust_major || (10#${BASH_REMATCH[1]} == rust_major && 10#${BASH_REMATCH[2]} < rust_minor) )); then
+    problem "$version is too old; $tool $rust_floor or newer is required; run rustup update stable"
+  fi
+}
+
+if ! command -v node >/dev/null; then
+  problem "node $node_major or newer is required; install it from https://nodejs.org/"
+elif (( installed_node_major < 0 )); then
+  problem "cannot read node version; install node $node_major or newer from https://nodejs.org/"
+elif (( installed_node_major < node_major )); then
+  problem "node $node_version is too old; install node $node_major or newer from https://nodejs.org/"
+elif [[ $check_only == false ]]; then
+  port=$(node -e '
+    const server = require("node:net").createServer();
+    server.on("error", () => process.exitCode = 1);
+    server.listen(Number(process.argv[1]), "127.0.0.1", () => {
+      console.log(server.address().port);
+      server.close();
+    });
+  ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
+fi
+
+check_rust_tool rustc
+check_rust_tool cargo
+if [[ $system == Darwin ]]; then
+  xcode-select -p >/dev/null 2>&1 || problem "install the developer tools with xcode-select --install"
+else
+  cc --version >/dev/null 2>&1 || problem "install a C toolchain (Debian and Ubuntu: sudo apt install build-essential; Fedora: sudo dnf install gcc)"
+fi
+
+if pnpm_version=$(cd "$package" && pnpm --version 2>/dev/null) &&
+   [[ $pnpm_version =~ ^([0-9]+)\.[0-9]+\.[0-9]+$ && ${BASH_REMATCH[1]} == "$pnpm_major" ]]; then
+  pnpm_cmd=(pnpm)
+elif command -v npx >/dev/null; then
+  pnpm_cmd=(npx --yes "$manager")
+  printf 'run.sh: using pnpm %s through npx (downloaded on the first run)\n' "${manager#pnpm@}"
+else
+  problem "pnpm $pnpm_major or npx is required; npm ships npx with Node"
+fi
+
+[[ $problems -eq 0 ]] || exit 1
+if [[ $check_only == true ]]; then
+  printf 'run.sh: prerequisites met\n'
+  exit 0
+fi

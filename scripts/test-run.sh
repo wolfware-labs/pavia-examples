@@ -33,7 +33,7 @@ passed "executable launcher"
 
 bin=$work/bin
 mkdir -p "$bin"
-for tool in bash cat dirname node uname; do
+for tool in bash cat dirname node sed uname; do
   ln -s "$(command -v "$tool")" "$bin/$tool"
 done
 cat > "$bin/cargo" <<'STUB'
@@ -84,4 +84,99 @@ while [[ ! -s $work/port ]]; do
 done
 port=$(cat "$work/port")
 PAVIA_DEMO_PORT=$port expect_run "occupied loopback port" 1 "port $port is in use"
+fixture=$work/project
+mkdir -p "$fixture/demo/server" "$fixture/demo/web"
+cp "$root/run.sh" "$fixture/run.sh"
+cp "$root/demo/server/Cargo.toml" "$fixture/demo/server/Cargo.toml"
+cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+export REAL_NODE
+REAL_NODE=$(command -v node)
+export TOOL_LOG=$work/tools.log
+rm "$bin/node" "$bin/uname"
+cat > "$work/tool-stub" <<'STUB'
+#!/usr/bin/env bash
+tool=${0##*/}
+printf '%s %s\n' "$tool" "$*" >> "$TOOL_LOG"
+case $tool in
+  rustc) echo "${RUSTC_VERSION-rustc 1.96.0 (abc 2026-05-28)}" ;;
+  cargo) echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}" ;;
+  node)
+    [[ ${BROKEN_NODE:-0} == 0 ]] || exit 1
+    if [[ ${1:-} == --version ]]; then echo "${NODE_VERSION-v24.0.0}"; else exec "$REAL_NODE" "$@"; fi
+    ;;
+  uname) echo "${TEST_OS-Linux}" ;;
+  cc|xcode-select) exit "${LINKER_EXIT-0}" ;;
+  pnpm) echo "${PNPM_VERSION-12.24.0}" ;;
+  npx) exit 1 ;;
+esac
+STUB
+chmod +x "$work/tool-stub"
+for tool in rustc cargo node uname cc xcode-select pnpm npx; do
+  ln -sf "$work/tool-stub" "$bin/$tool"
+done
+
+check() {
+  local label=$1 expected=$2 code=0 needle
+  shift 2
+  : > "$TOOL_LOG"
+  PATH=$bin "$BASH" "$fixture/run.sh" --check > "$work/output" 2>&1 || code=$?
+  if [[ $code -ne $expected ]]; then
+    cat "$work/output" >&2
+    fail "$label expected exit $expected, got $code"
+  fi
+  for needle in "$@"; do
+    grep -Fq -- "$needle" "$work/output" || { cat "$work/output" >&2; fail "$label missing [$needle]"; }
+  done
+  if grep -Eq '^(cargo (build|run)|npx |pnpm (install|exec))' "$TOOL_LOG"; then
+    fail "$label built or installed during --check"
+  fi
+  passed "$label"
+}
+
+check "all prerequisites present" 0
+grep -Fxq 'pnpm --version' "$TOOL_LOG" || fail "check must use the installed pnpm"
+for tool in rustc cargo node; do
+  rm "$bin/$tool"
+  check "$tool missing" 1 "$tool"
+  ln -s "$work/tool-stub" "$bin/$tool"
+done
+RUSTC_VERSION='rustc 1.95.0 (abc 2026-04-01)' check "rustc too old" 1 rustc 1.96 'rustup update stable'
+CARGO_VERSION='cargo 1.95.0 (abc 2026-04-01)' check "cargo too old" 1 cargo 1.96 'rustup update stable'
+NODE_VERSION=v23.15.0 check "node too old" 1 node 24 'nodejs.org'
+RUSTC_VERSION='unknown' check "unreadable rustc" 1 rustc 1.96
+CARGO_VERSION='unknown' check "unreadable cargo" 1 cargo 1.96
+NODE_VERSION='unknown' check "unreadable node" 1 "cannot read node version" 24
+BROKEN_NODE=1 CARGO_VERSION=bad check "broken node executable and unreadable cargo" 1 "cannot read node version" "cannot read cargo version"
+RUSTC_VERSION='rustc 1.96.0-beta.1 (abc 2026-05-01)' check "Rust beta version" 0
+RUSTC_VERSION='rustc 1.97.0-nightly (abc 2026-06-01)' check "Rust nightly version" 0
+
+rm "$bin/cc"
+check "missing Linux linker" 1 build-essential
+ln -s "$work/tool-stub" "$bin/cc"
+TEST_OS=Darwin LINKER_EXIT=1 check "missing macOS developer tools" 1 'xcode-select --install'
+TEST_OS=Darwin check "macOS developer tools present" 0
+for field in node packageManager; do
+  "$REAL_NODE" -e '
+    const fs = require("node:fs");
+    const [file, field] = process.argv.slice(1);
+    const pkg = JSON.parse(fs.readFileSync(file));
+    if (field === "node") pkg.engines.node = "^24"; else pkg.packageManager = "pnpm@latest";
+    fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
+  ' "$fixture/demo/web/package.json" "$field"
+  check "invalid $field in manifest" 1 'demo/web/package.json' "$field"
+  cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+done
+
+fallback='using pnpm 12.24.0 through npx (downloaded on the first run)'
+for version in 11.2.0 unknown; do
+  PNPM_VERSION=$version check "pnpm fallback for $version" 0 "$fallback"
+  [[ $(grep -Fc "$fallback" "$work/output") == 1 ]] || fail "fallback announced more than once"
+done
+rm "$bin/pnpm"
+check "pnpm missing with npx available" 0 "$fallback"
+rm "$bin/npx"
+check "pnpm and npx missing" 1 'pnpm 12 or npx is required'
+ln -s "$work/tool-stub" "$bin/pnpm"
+ln -s "$work/tool-stub" "$bin/npx"
+RUSTC_VERSION=bad NODE_VERSION=bad check "reports two broken tools together" 1 'rustc' 'node'
 printf 'test-run: %d cases passed\n' "$cases"
