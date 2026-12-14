@@ -267,7 +267,7 @@ check_stopped() {
       rm "$file"
     fi
   done
-  [[ -z $(ls -A "$TMPDIR") ]] || fail "launcher left temporary files"
+  [[ -z $(ls -A "$TMPDIR") ]] || fail "launcher left temporary files${1:+ after $1}"
 }
 
 set -m
@@ -321,29 +321,29 @@ serve() {
   passed "build and serve through $manager${signal:+ then stop on $signal}${FAIL_STEP:+ ($FAIL_STEP)}"
 }
 
+while IFS='|' read -r step label message log; do
+  code=0
+  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
+  if [[ $code != 1 ]] || ! grep -Fxq "$message" "$work/output" || ! grep -Fxq "$log" "$work/output"; then
+    cat "$work/output" >&2
+    fail "missing $label diagnostic"
+  fi
+  check_stopped "$label"
+  passed "$label"
+done <<'CASES'
+cargo|cargo build failure|run.sh: cargo build failed|stub cargo progress
+install|pnpm install failure|run.sh: pnpm install failed|stub pnpm install
+vite|vite build failure|run.sh: vite build failed|stub vite build
+server-exit|server-exit prints the log and stops|run.sh: the server stopped before it listened|stub server exited early
+server-timeout|server-timeout prints the log and stops|run.sh: the server did not listen within 30 s|stub server awaiting readiness
+preview-timeout|preview-timeout prints the log and stops|run.sh: vite preview did not answer within 30 s|stub preview pending HTTP
+CASES
+
 FAIL_STEP=server-dies serve pnpm
 serve pnpm
 rm "$bin/pnpm"
 serve 'npx --yes pnpm@12.24.0'
 ln -s "$work/tool-stub" "$bin/pnpm"
-for step in cargo install vite; do
-  case $step in
-    cargo) command_name='cargo build'; tool_output='stub cargo progress' ;;
-    install) command_name='pnpm install'; tool_output='stub pnpm install' ;;
-    vite) command_name='vite build'; tool_output='stub vite build' ;;
-  esac
-  code=0
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
-  if [[ $code != 1 ]] || ! grep -Fq "run.sh: $command_name failed" "$work/output" || ! grep -Fq "$tool_output" "$work/output"; then
-    cat "$work/output" >&2
-    fail "missing $command_name failure"
-  fi
-  if [[ -s $work/server.pid ]]; then
-    if kill -0 "$(cat "$work/server.pid")" 2>/dev/null; then fail "$command_name left server running"; fi
-    rm "$work/server.pid"
-  fi
-  passed "$command_name failure"
-done
 for step in slow-install preview-timeout; do
   FAIL_STEP=$step PAVIA_DEMO_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
 import errno
@@ -399,19 +399,4 @@ done
 
 serve pnpm INT
 serve pnpm TERM
-for step in server-exit server-timeout preview-timeout; do
-  case $step in
-    server-exit) message='server stopped before it listened'; log='stub server exited early' ;;
-    server-timeout) message='server did not listen within 30 s'; log='stub server awaiting readiness' ;;
-    preview-timeout) message='vite preview did not answer within 30 s'; log='stub preview pending HTTP' ;;
-  esac
-  code=0
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
-  if [[ $code != 1 ]] || ! grep -Fq "$message" "$work/output" || ! grep -Fq "$log" "$work/output"; then
-    cat "$work/output" >&2
-    fail "missing $step diagnostic"
-  fi
-  check_stopped
-  passed "$step prints the log and stops"
-done
 printf 'test-run: %d cases passed\n' "$cases"
