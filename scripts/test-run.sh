@@ -73,6 +73,13 @@ expect_run "short help" 0 'Usage:' -h
 expect_run "long help" 0 'Usage:' --help
 expect_run "unknown argument" 2 'Usage:' --unknown
 expect_run "extra argument" 2 'Usage:' --help extra
+expect_run "help for the demo" 0 'Usage:' demo -h
+expect_run "help before the demo" 0 'Usage:' --help demo
+for name in LAB lab/ ./lab ../lab '' shared target 'lab demo' $'lab\n' demo1 demo-x; do
+  expect_run "invalid app [$name]" 2 'Usage:' "$name"
+done
+expect_run "two app names" 2 'Usage:' demo demo
+expect_run "duplicate check" 2 'Usage:' --check --check
 rm "$bin/uname"
 printf '%s\n' '#!/usr/bin/env bash' 'echo MINGW64_NT' > "$bin/uname"
 chmod +x "$bin/uname"
@@ -117,6 +124,11 @@ occupied_port 8080 08080 "leading zero denotes a decimal port"
 occupied_port 65535 65535 "highest valid port"
 fixture=$work/project
 mkdir -p "$fixture/demo/server" "$fixture/demo/web"
+mkdir -p "$fixture/lab/server" "$fixture/lab/web" "$fixture/partial/server" "$fixture/partial/web"
+for app in demo lab; do
+  touch "$fixture/$app/server/Cargo.toml" "$fixture/$app/web/package.json"
+done
+touch "$fixture/partial/web/package.json"
 cp "$root/run.sh" "$fixture/run.sh"
 cp "$root/Cargo.toml" "$fixture/Cargo.toml"
 cp "$root/package.json" "$fixture/package.json"
@@ -132,7 +144,7 @@ case $tool in
   rustc) echo "${RUSTC_VERSION-rustc 1.96.0 (abc 2026-05-28)}" ;;
   cargo)
     if [[ $1 == --version ]]; then echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}"; exit; fi
-    [[ . -ef "$FIXTURE/demo/server" && $# == 2 && $2 == --locked ]] || exit 2
+    [[ . -ef "$FIXTURE/${EXPECTED_APP:-demo}/server" && $# == 2 && $2 == --locked ]] || exit 2
     case $1 in
       build) echo 'stub cargo progress' >&2; [[ ${FAIL_STEP:-} != cargo ]] ;;
       run) exec "$REAL_NODE" "$STUB_DIR/serve.cjs" server ;;
@@ -151,7 +163,7 @@ case $tool in
       [[ $1 == --yes && $2 == pnpm@12.24.0 ]] || exit 2
       shift 2
     fi
-    [[ . -ef "$FIXTURE/demo/web" ]] || exit 2
+    [[ . -ef "$FIXTURE/${EXPECTED_APP:-demo}/web" ]] || exit 2
     case "$1 ${2:-} ${3:-}" in
       'install --frozen-lockfile ')
         echo 'stub pnpm install'
@@ -192,6 +204,24 @@ check() {
   passed "$label"
 }
 
+for args in 'lab --check' '--check lab'; do
+  read -r first second <<< "$args"
+  PATH=$bin "$BASH" "$fixture/run.sh" "$first" "$second" > "$work/output" || fail "failed to check $args"
+  grep -Fxq 'run.sh: prerequisites met' "$work/output" || fail "no confirmation for $args"
+  passed "$args"
+done
+for missing in server web; do
+  if [[ $missing == web ]]; then
+    rm "$fixture/partial/web/package.json"
+    touch "$fixture/partial/server/Cargo.toml"
+  fi
+  code=0
+  PATH=$bin "$BASH" "$fixture/run.sh" partial --check > "$work/output" 2>&1 || code=$?
+  if [[ $code != 2 ]] || ! grep -Fq 'Usage:' "$work/output"; then
+    fail "accepted app missing $missing"
+  fi
+  passed "app missing $missing manifest"
+done
 check "all prerequisites present" 0
 grep -Fxq 'pnpm --version' "$TOOL_LOG" || fail "check must use the installed pnpm"
 for tool in rustc cargo node; do
@@ -328,23 +358,24 @@ check_stopped() {
 set -m
 start_launcher() {
   [[ ! -s $work/output ]] || fail "launcher started with output from the previous case"
-  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" >> "$work/output" 2>&1 &
+  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" "$@" >> "$work/output" 2>&1 &
   launcher=$!
 }
 
 serve() {
   local manager=$1 signal=${2:-} deadline=$((SECONDS + 15)) url step code=0 expected
   : > "$TOOL_LOG"
+  local app=${3:-demo}
   : > "$work/output"
-  start_launcher
-  while ! grep -Eq '^Pavia demo: http://127\.0\.0\.1:[1-9][0-9]*/$' "$work/output"; do
+  EXPECTED_APP=$app start_launcher ${3:+"$3"}
+  while ! grep -Eq "^Pavia ${app}: http://127\.0\.0\.1:[1-9][0-9]*/$" "$work/output"; do
     if ! kill -0 "$launcher" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
       cat "$work/output" >&2
       fail "launcher did not print a ready address through $manager"
     fi
     sleep 0.05
   done
-  url=$(sed -n 's/^Pavia demo: //p' "$work/output")
+  url=$(sed -n "s/^Pavia ${app}: //p" "$work/output")
   "$REAL_NODE" -e 'fetch(process.argv[1]).then(r => r.text()).then(t => { if (t !== "preview") process.exit(1); })' "$url" || fail "page unavailable"
   if ! grep -Fq 'minutes' "$work/output" || ! grep -Fq 'stub cargo progress' "$work/output"; then
     fail "build progress missing"
@@ -485,6 +516,7 @@ PTY
   passed "terminal Ctrl-C during $step"
 done
 
+serve pnpm INT lab
 serve pnpm INT
 serve pnpm TERM
 FAIL_STEP=slow-stop serve pnpm INT

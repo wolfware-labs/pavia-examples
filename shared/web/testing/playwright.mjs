@@ -20,7 +20,7 @@ export function appPlaywrightConfig({ app, env }) {
     projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
     webServer: {
       name: app,
-      command: "./run.sh",
+      command: `./run.sh ${app}`,
       cwd: REPOSITORY_ROOT,
       env: { ...env, PAVIA_DEMO_PORT: "0" },
       wait: { stdout: new RegExp(`^Pavia ${app}:\\s+(?<pavia_page_url>http://127\\.0\\.0\\.1:\\d+/)$`, "m") },

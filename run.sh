@@ -3,9 +3,9 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: ./run.sh [--check | -h | --help]
+Usage: ./run.sh [<app>] [--check | -h | --help]
 
-Start the Pavia demo. Use --check to check prerequisites.
+Start the named app (default: demo). Use --check to check prerequisites.
 Set PAVIA_DEMO_PORT to the page port (default 4173), or 0 for a free port.
 USAGE
 }
@@ -15,17 +15,32 @@ fail() {
   exit 1
 }
 
-if [[ $# -gt 1 ]]; then
+usage_error() {
   usage >&2
   exit 2
-fi
-if [[ $# -eq 1 ]]; then
-  case $1 in
-    -h|--help) usage; exit 0 ;;
-    --check) ;;
-    *) usage >&2; exit 2 ;;
+}
+
+root=$(cd "$(dirname "$0")" && pwd)
+select_app() {
+  local LC_ALL=C
+  [[ -z $app && $1 =~ ^[a-z]+$ ]] || usage_error
+  [[ -f $root/$1/server/Cargo.toml && -f $root/$1/web/package.json ]] || usage_error
+  app=$1
+}
+
+app=
+option=
+for arg in "$@"; do
+  case $arg in
+    -h|--help|--check)
+      [[ -z $option ]] || usage_error
+      option=$arg ;;
+    *) select_app "$arg" ;;
   esac
-fi
+done
+if [[ -z $app ]]; then select_app demo; fi
+case $option in -h|--help) usage; exit 0 ;; esac
+package=$root/$app/web
 
 system=$(uname -s)
 case $system in
@@ -33,12 +48,7 @@ case $system in
   *) fail "runs on Linux and macOS; this is $system" ;;
 esac
 
-root=$(cd "$(dirname "$0")" && pwd)
-package=$root/demo/web
-check_only=false
-[[ ${1:-} != --check ]] || check_only=true
-
-if [[ $check_only == false ]]; then
+if [[ $option != --check ]]; then
   requested_port=${PAVIA_DEMO_PORT-4173}
   if [[ ! $requested_port =~ ^[0-9]{1,5}$ ]] || (( 10#$requested_port > 65535 )); then
     fail "PAVIA_DEMO_PORT is \"$requested_port\", not a port number from 0 to 65535"
@@ -91,7 +101,7 @@ elif (( installed_node_major < 0 )); then
   problem "cannot read node version; install node $node_major or newer from https://nodejs.org/"
 elif (( installed_node_major < node_major )); then
   problem "node $node_version is too old; install node $node_major or newer from https://nodejs.org/"
-elif [[ $check_only == false ]]; then
+elif [[ $option != --check ]]; then
   port=$(node -e '
     const server = require("node:net").createServer();
     server.on("error", () => process.exitCode = 1);
@@ -121,12 +131,12 @@ else
 fi
 
 [[ $problems -eq 0 ]] || exit 1
-if [[ $check_only == true ]]; then
+if [[ $option == --check ]]; then
   printf 'run.sh: prerequisites met\n'
   exit 0
 fi
 
-cd "$root/demo/server"
+cd "$root/$app/server"
 printf 'run.sh: building the server; the first build can take minutes\n' >&2
 cargo build --locked || fail "cargo build failed"
 
@@ -189,7 +199,7 @@ preview_pid=$!
 set +m
 url=http://127.0.0.1:$port/
 wait_until_ready "$preview_pid" "$work/preview.log" "vite preview stopped before it answered" "vite preview did not answer" preview_ready
-printf 'Pavia demo: %s\n' "$url"
+printf 'Pavia %s: %s\n' "$app" "$url"
 while :; do
   if ! kill -0 "$server_pid" 2>/dev/null; then
     cat "$work/server.log" >&2
