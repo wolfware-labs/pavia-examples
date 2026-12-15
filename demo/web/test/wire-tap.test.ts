@@ -183,6 +183,16 @@ describe("tappedWebSocket", () => {
     ]);
   });
 
+  it.each([
+    { kind: "ArrayBuffer", data: Uint8Array.from([0, 1, 2]).buffer, bytes: 3 },
+    { kind: "offset view", data: new Uint8Array(new ArrayBuffer(8), 2, 3), bytes: 3 },
+    { kind: "Blob", data: new Blob(["abc"]), bytes: 0 },
+  ])("reports the byte count for an undecodable $kind", ({ data, bytes }) => {
+    const { socket, seen } = tapped();
+    socket.deliver(data);
+    expect(seen).toEqual([{ direction: "received", at: READING, stream: undefined, type: "undecodable", bytes }]);
+  });
+
   it("counts the UTF-8 bytes of incoming text messages", () => {
     const { socket, seen } = tapped();
     for (const text of ["A", "é", "界", "🌍", ""]) socket.deliver(text);
