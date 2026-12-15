@@ -251,6 +251,14 @@ const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 const failure = process.env.FAIL_STEP;
+if (role === "preview" && (failure === "preview-localhost" || failure === "preview-longer-port")) {
+  fs.writeFileSync(dir + "/preview.pid", String(process.pid));
+  const address = failure === "preview-localhost" ? "localhost:" + port : "127.0.0.1:" + port + "0";
+  console.log("  ➜  Local:   http://" + address + "/");
+  console.error(failure);
+  setTimeout(() => process.exit(2), 45_000);
+  return;
+}
 if (role === "preview" && failure === "preview-unready") {
   setTimeout(() => {
     console.error("stub preview could not bind the port");
@@ -398,6 +406,8 @@ done <<'CASES'
 cargo|cargo build failure|run.sh: cargo build failed|stub cargo progress
 install|pnpm install failure|run.sh: pnpm install failed|stub pnpm install
 vite|vite build failure|run.sh: vite build failed|stub vite build
+preview-localhost|ready line with localhost|run.sh: vite preview did not answer within 30 s|preview-localhost
+preview-longer-port|ready line with a longer port|run.sh: vite preview did not answer within 30 s|preview-longer-port
 preview-unready|HTTP probe alone|run.sh: vite preview stopped before it answered|stub preview could not bind the port
 preview-exit|preview-exit prints the log and stops|run.sh: vite preview stopped before it answered|Port is already in use
 server-exit|server-exit prints the log and stops|run.sh: the server stopped before it listened|stub server exited early
