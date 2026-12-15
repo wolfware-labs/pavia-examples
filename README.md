@@ -69,7 +69,7 @@ The demo passes a wrapped `WebSocket` to `connect` so it can display the frames 
 
 ## Pavia versions in use
 
-The demo pins all three Pavia packages to **0.1.0**. Cargo takes `pavia-server` and the test dependency `pavia-codegen` from crates.io. The web package takes `@pavia/client` from npm.
+The demo pins all three Pavia packages to **0.1.1**. Cargo takes `pavia-server` and the test dependency `pavia-codegen` from crates.io. The web package takes `@pavia/client` from npm.
 
 To upgrade, choose the same released version for all three. Change both exact requirements in `demo/server/Cargo.toml` and the client version in `demo/web/package.json`. From the repository root, update the lockfiles and regenerate the manifest and TypeScript module.
 
@@ -82,7 +82,7 @@ To upgrade, choose the same released version for all three. Change both exact re
 Review both lockfiles and the generated files, then run the tests below. For your own app, install the matching Pavia CLI and point it at your server's manifest. To try the generator with the demo manifest, run these commands from the repository root. It writes `contract.ts` in the output directory.
 
 ```sh
-cargo install pavia-cli --version 0.1.0
+cargo install pavia-cli --version 0.1.1
 pavia codegen ts demo/server/manifest.json --out generated
 ```
 

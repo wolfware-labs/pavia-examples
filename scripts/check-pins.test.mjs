@@ -19,12 +19,12 @@ name = "pavia-demo-server"
 version = "0.1.0"
 
 [dependencies]
-pavia-server = "=0.1.0"
+pavia-server = "=0.1.1"
 
 [dev-dependencies]
-pavia-codegen = "=0.1.0"
+pavia-codegen = "=0.1.1"
 `,
-  [pkg]: JSON.stringify({ dependencies: { "@pavia/client": "0.1.0" } }),
+  [pkg]: JSON.stringify({ dependencies: { "@pavia/client": "0.1.1" } }),
   [cargoLock]: `version = 4
 
 [[package]]
@@ -33,12 +33,12 @@ version = "0.1.0"
 
 [[package]]
 name = "pavia-server"
-version = "0.1.0"
+version = "0.1.1"
 ${registry}
 
 [[package]]
 name = "pavia-codegen"
-version = "0.1.0"
+version = "0.1.1"
 ${registry}
 `,
   [pnpmLock]: `---
@@ -55,13 +55,13 @@ importers:
   .:
     dependencies:
       '@pavia/client':
-        specifier: 0.1.0
-        version: 0.1.0
+        specifier: 0.1.1
+        version: 0.1.1
 packages:
-  '@pavia/client@0.1.0':
+  '@pavia/client@0.1.1':
     resolution: {integrity: sha512-YWJj}
 snapshots:
-  '@pavia/client@0.1.0': {}
+  '@pavia/client@0.1.1': {}
 `,
 };
 
@@ -105,16 +105,16 @@ test("accepts exact registry pins and the local root identified by its manifest"
 });
 
 for (const [name, file, old, replacement, diagnostic] of [
-  ["Cargo range", manifest, '"=0.1.0"', '"^0.1.0"', /Cargo\.toml:6.*pavia-server/],
-  ["local Cargo table", manifest, '"=0.1.0"', '{ path = "../pavia-server" }', /Cargo\.toml:6.*pavia-server/],
+  ["Cargo range", manifest, '"=0.1.1"', '"^0.1.1"', /Cargo\.toml:6.*pavia-server/],
+  ["local Cargo table", manifest, '"=0.1.1"', '{ path = "../pavia-server" }', /Cargo\.toml:6.*pavia-server/],
   ["patch table", manifest, "[dependencies]", "[patch.crates-io]\n\n[dependencies]", /Cargo\.toml:5.*patch/],
-  ["missing codegen", manifest, 'pavia-codegen = "=0.1.0"', "", /Cargo\.toml.*pavia-codegen/],
-  ["codegen version mismatch", manifest, 'pavia-codegen = "=0.1.0"', 'pavia-codegen = "=0.2.0"', /pavia-codegen.*0\.2\.0/],
-  ["client version mismatch", pkg, "0.1.0", "0.2.0", /@pavia\/client.*0\.2\.0/],
-  ["client range", pkg, "0.1.0", "^0.1.0", /package\.json.*@pavia\/client/],
+  ["missing codegen", manifest, 'pavia-codegen = "=0.1.1"', "", /Cargo\.toml.*pavia-codegen/],
+  ["codegen version mismatch", manifest, 'pavia-codegen = "=0.1.1"', 'pavia-codegen = "=0.2.0"', /pavia-codegen.*0\.2\.0/],
+  ["client version mismatch", pkg, "0.1.1", "0.2.0", /@pavia\/client.*0\.2\.0/],
+  ["client range", pkg, "0.1.1", "^0.1.1", /package\.json.*@pavia\/client/],
   ["missing registry source", cargoLock, registry, "", /Cargo\.lock.*pavia-server/],
   ["unregistered transitive crate", cargoLock, "version = 4",
-    'version = 4\n\n[[package]]\nname = "pavia-proto"\nversion = "0.1.0"', `${cargoLock}: pavia-proto 0.1.0 must resolve to the pinned crates.io release`],
+    'version = 4\n\n[[package]]\nname = "pavia-proto"\nversion = "0.1.1"', `${cargoLock}: pavia-proto 0.1.1 must resolve to the pinned crates.io release`],
   ["missing root name", manifest, 'name = "pavia-demo-server"', "", `${manifest}: missing package.name`],
   ["missing locked codegen", cargoLock, 'name = "pavia-codegen"', 'name = "other"', `${cargoLock}: missing pavia-codegen package`],
   ["unnamed lock entry", cargoLock, 'name = "pavia-server"', "", `${cargoLock}: package entry is missing its name`],
@@ -126,12 +126,12 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["empty integrity", pnpmLock, "sha512-YWJj", "''", badClientLock],
   ["extra resolution field", pnpmLock, "sha512-YWJj", "sha512-YWJj, path: local", badClientLock],
   ["multiple client packages", pnpmLock, "packages:", "packages:\n  '@pavia/client@0.2.0': {}", badClientLock],
-  ["wrong package key", pnpmLock, "@pavia/client@0.1.0", "@pavia/client@0.2.0", badClientLock],
-  ["wrong importer specifier", pnpmLock, "specifier: 0.1.0", "specifier: ^0.1.0", badClientLock],
+  ["wrong package key", pnpmLock, "@pavia/client@0.1.1", "@pavia/client@0.2.0", badClientLock],
+  ["wrong importer specifier", pnpmLock, "specifier: 0.1.1", "specifier: ^0.1.1", badClientLock],
   ["missing imported client", pnpmLock, "'@pavia/client':", "'unrelated':", badClientLock],
   ["invalid lock YAML", pnpmLock, "packages:", "packages: }", /pnpm-lock\.yaml:/],
   ["invalid manifest TOML", manifest, "[package]", "]", /Cargo\.toml:/],
-  ["linked importer", pnpmLock, "version: 0.1.0", "version: link:../client", /pnpm-lock\.yaml.*@pavia\/client/],
+  ["linked importer", pnpmLock, "version: 0.1.1", "version: link:../client", /pnpm-lock\.yaml.*@pavia\/client/],
 ]) {
   test(`rejects ${name}`, (t) => {
     const tree = fixture(t);
@@ -157,7 +157,7 @@ for (const file of Object.keys(files)) {
 test("reports only the two local dependency sources when all four files exist", (t) => {
   const tree = fixture(t);
   tree.replace(cargoLock, registry, "");
-  tree.replace(pnpmLock, "'@pavia/client@0.1.0':\n    resolution: {integrity: sha512-YWJj}",
+  tree.replace(pnpmLock, "'@pavia/client@0.1.1':\n    resolution: {integrity: sha512-YWJj}",
     "'@pavia/client@file:client.tgz':\n    resolution: {integrity: sha512-YWJj, tarball: file:client.tgz}");
   const result = tree.run();
   assert.equal(result.status, 1);

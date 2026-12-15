@@ -308,9 +308,9 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "pavia-codegen"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "409ca86f609c941734c93f68e1798a600ca4be13eab53436ef6d7fd302a12170"
+checksum = "fe746d5be38a5eb068148daf95bd8f6b25527bad2f79870b31d2920129784a35"
 dependencies = [
  "pavia-contract",
  "serde_json",
@@ -319,9 +319,9 @@ dependencies = [
 
 [[package]]
 name = "pavia-contract"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "bf6918133627dfd1d3285de4a9321b06245fcff05a7a383de9e2b3e7e967f372"
+checksum = "34cfdd9af807e1e71c9df633adb073c3eb7df980e0ff81670f8a5314cbf04c8e"
 dependencies = [
  "pavia-contract-derive",
  "ryu-js",
@@ -333,9 +333,9 @@ dependencies = [
 
 [[package]]
 name = "pavia-contract-derive"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "52c228eb5db64eaf63d095b318f3809b962b3524b6891c0b17873d5a13242b76"
+checksum = "b630a5bd0a7772623849062e4f13681fa11ff1f55eae05985e60841da4d7482b"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -355,9 +355,9 @@ dependencies = [
 
 [[package]]
 name = "pavia-proto"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d6de2da9f5bb751171d4be5aa88a3f4c638e547f1417fe4d6af8f26a16a4c58a"
+checksum = "06665c3037d20e46521aa3b3bcad2aa3cec3a6216dbc874bfb2aec7905304137"
 dependencies = [
  "bytes",
  "data-encoding",
@@ -370,9 +370,9 @@ dependencies = [
 
 [[package]]
 name = "pavia-server"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d1a6672b580329a5a7edd268548c41e8006e61efbfe34227ab94e036dbaed92f"
+checksum = "3201b87a4bec8eee40fa4349bcabebc6e1b9453ddc8a27c9be528489d291e906"
 dependencies = [
  "bytes",
  "futures-util",
