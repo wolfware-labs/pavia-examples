@@ -250,18 +250,21 @@ const http = require("node:http");
 const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
-const failure = process.env.FAIL_STEP;
-if (role === "preview" && (failure === "preview-localhost" || failure === "preview-longer-port")) {
-  fs.writeFileSync(dir + "/preview.pid", String(process.pid));
-  const address = failure === "preview-localhost" ? "localhost:" + port : "127.0.0.1:" + port + "0";
-  console.log("  ➜  Local:   http://" + address + "/");
-  console.error(failure);
-  setTimeout(() => process.exit(2), 45_000);
-  return;
+function printLocal(host, port) {
+  const printedPort = process.env.NO_COLOR === "1" ? port : "\x1b[1m" + port + "\x1b[22m";
+  console.log("  ➜  Local:   http://" + host + ":" + printedPort + "/");
 }
-if (role === "preview" && failure === "preview-unready") {
+
+const failure = process.env.FAIL_STEP;
+if (role === "preview" && ["preview-unready", "preview-localhost", "preview-longer-port"].includes(failure)) {
+  const wrongAddress = failure !== "preview-unready";
+  if (wrongAddress) printLocal("localhost", port);
+  if (failure === "preview-longer-port") {
+    printLocal("127.0.0.1", port + "0");
+    printLocal("127.0.0.1", Number(port) - 1);
+  }
   setTimeout(() => {
-    console.error("stub preview could not bind the port");
+    console.error(wrongAddress ? "stub preview exited after reporting an incorrect address" : "stub preview could not bind the port");
     process.exit(1);
   }, 1000);
   return;
@@ -303,9 +306,7 @@ server.listen(Number(port || 0), "127.0.0.1", () => {
   } else if (failure === "preview-timeout") {
     fs.writeFileSync(dir + "/probing", "");
   } else {
-    const plainPort = String(server.address().port);
-    const printedPort = process.env.NO_COLOR === "1" ? plainPort : "\x1b[1m" + plainPort + "\x1b[22m";
-    console.log("  ➜  Local:   http://127.0.0.1:" + printedPort + "/");
+    printLocal("127.0.0.1", server.address().port);
   }
 });
 STUB
@@ -322,11 +323,17 @@ check_stopped() {
 }
 
 set -m
+start_launcher() {
+  [[ ! -s $work/output ]] || fail "launcher started with output from the previous case"
+  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" >> "$work/output" 2>&1 &
+  launcher=$!
+}
+
 serve() {
   local manager=$1 signal=${2:-} deadline=$((SECONDS + 15)) url step code=0 expected
   : > "$TOOL_LOG"
-  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 &
-  launcher=$!
+  : > "$work/output"
+  start_launcher
   while ! grep -Eq '^Pavia demo: http://127\.0\.0\.1:[1-9][0-9]*/$' "$work/output"; do
     if ! kill -0 "$launcher" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
       cat "$work/output" >&2
@@ -383,8 +390,8 @@ serve() {
 unset NO_COLOR
 while IFS='|' read -r step label message log; do
   code=0
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 &
-  launcher=$!
+  : > "$work/output"
+  FAIL_STEP=$step start_launcher
   deadline=$((SECONDS + 45))
   while kill -0 "$launcher" 2>/dev/null && ! grep -q '^Pavia demo:' "$work/output"; do
     [[ $SECONDS -lt $deadline ]] || fail "$label did not stop"
@@ -406,8 +413,8 @@ done <<'CASES'
 cargo|cargo build failure|run.sh: cargo build failed|stub cargo progress
 install|pnpm install failure|run.sh: pnpm install failed|stub pnpm install
 vite|vite build failure|run.sh: vite build failed|stub vite build
-preview-localhost|ready line with localhost|run.sh: vite preview did not answer within 30 s|preview-localhost
-preview-longer-port|ready line with a longer port|run.sh: vite preview did not answer within 30 s|preview-longer-port
+preview-localhost|ready line with localhost|run.sh: vite preview stopped before it answered|stub preview exited after reporting an incorrect address
+preview-longer-port|ready line with a longer port|run.sh: vite preview stopped before it answered|stub preview exited after reporting an incorrect address
 preview-unready|HTTP probe alone|run.sh: vite preview stopped before it answered|stub preview could not bind the port
 preview-exit|preview-exit prints the log and stops|run.sh: vite preview stopped before it answered|Port is already in use
 server-exit|server-exit prints the log and stops|run.sh: the server stopped before it listened|stub server exited early
@@ -415,6 +422,7 @@ server-timeout|server-timeout prints the log and stops|run.sh: the server did no
 preview-timeout|preview-timeout prints the log and stops|run.sh: vite preview did not answer within 30 s|stub preview pending HTTP
 CASES
 
+printf 'Pavia demo: http://127.0.0.1:1/\n' > "$work/output"
 FAIL_STEP=server-dies serve pnpm
 serve pnpm
 rm "$bin/pnpm"
