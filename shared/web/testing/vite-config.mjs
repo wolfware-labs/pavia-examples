@@ -2,7 +2,7 @@ import process from "node:process";
 import { URL } from "node:url";
 import { defineConfig } from "vite";
 
-const SERVER_VARIABLE = "PAVIA_DEMO_SERVER";
+const SERVER_VARIABLE = "PAVIA_SERVER";
 
 function serverOrigin(value) {
   if (value === undefined || value === "") {

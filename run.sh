@@ -6,7 +6,7 @@ usage() {
 Usage: ./run.sh [<app>] [--check | -h | --help]
 
 Start the named app (default: demo). Use --check to check prerequisites.
-Set PAVIA_DEMO_PORT to the page port (default 4173), or 0 for a free port.
+Set PAVIA_PORT to the page port (default 4173), or 0 for a free port.
 USAGE
 }
 
@@ -50,9 +50,9 @@ case $system in
 esac
 
 if [[ $option != --check ]]; then
-  requested_port=${PAVIA_DEMO_PORT-4173}
+  requested_port=${PAVIA_PORT-4173}
   if [[ ! $requested_port =~ ^[0-9]{1,5}$ ]] || (( 10#$requested_port > 65535 )); then
-    fail "PAVIA_DEMO_PORT is \"$requested_port\", not a port number from 0 to 65535"
+    fail "PAVIA_PORT is \"$requested_port\", not a port number from 0 to 65535"
   fi
   requested_port=$((10#$requested_port))
 fi
@@ -110,7 +110,7 @@ elif [[ $option != --check ]]; then
       process.stdout.write(String(server.address().port));
       server.close();
     });
-  ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
+  ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_PORT=0 ./run.sh"
 fi
 
 check_rust_tool rustc
@@ -141,7 +141,7 @@ cd "$root/$app/server"
 printf 'run.sh: building the server; the first build can take minutes\n' >&2
 cargo build --locked || fail "cargo build failed"
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-demo.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-$app.XXXXXX")
 server_pid=
 preview_pid=
 stop() {
@@ -195,7 +195,7 @@ cd "$package"
 "${pnpm_cmd[@]}" install --frozen-lockfile || fail "pnpm install failed"
 "${pnpm_cmd[@]}" exec vite build --outDir "$work/dist" --emptyOutDir || fail "vite build failed"
 set -m
-NO_COLOR=1 PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
+NO_COLOR=1 PAVIA_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
 preview_pid=$!
 set +m
 url=http://127.0.0.1:$port/

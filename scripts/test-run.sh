@@ -72,7 +72,7 @@ expect_run() {
 exact_output='Usage: ./run.sh [<app>] [--check | -h | --help]
 
 Start the named app (default: demo). Use --check to check prerequisites.
-Set PAVIA_DEMO_PORT to the page port (default 4173), or 0 for a free port.' expect_run "short help" 0 'Usage:' -h
+Set PAVIA_PORT to the page port (default 4173), or 0 for a free port.' expect_run "short help" 0 'Usage:' -h
 expect_run "long help" 0 'Usage:' --help
 expect_run "unknown argument" 2 'Usage:' --unknown
 expect_run "extra argument" 2 'Usage:' --help extra
@@ -91,7 +91,7 @@ rm "$bin/uname"
 ln -s "$(command -v uname)" "$bin/uname"
 
 for port in '' +1 -1 ' 42' '42 ' 0x10 1.5 65536 000001 12345678901234567890; do
-  PAVIA_DEMO_PORT=$port expect_run "invalid port [$port]" 1 "PAVIA_DEMO_PORT is \"$port\", not a port number from 0 to 65535"
+  PAVIA_PORT=$port expect_run "invalid port [$port]" 1 "PAVIA_PORT is \"$port\", not a port number from 0 to 65535"
 done
 
 occupied_port() {
@@ -115,8 +115,8 @@ occupied_port() {
     sleep 0.05
   done
   port=$(cat "$work/port")
-  local exact_output="run.sh: port $port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
-  PAVIA_DEMO_PORT=${input:-$port} expect_run "$label" 1 "port $port is in use"
+  local exact_output="run.sh: port $port is in use; stop the program that uses it or run PAVIA_PORT=0 ./run.sh"
+  PAVIA_PORT=${input:-$port} expect_run "$label" 1 "port $port is in use"
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
   listener=
@@ -296,7 +296,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
-if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
+if (role === "preview" && process.env.PAVIA_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 function printLocal(host, port) {
   const printedPort = process.env.NO_COLOR === "1" ? port : "\x1b[1m" + port + "\x1b[22m";
   console.log("  ➜  Local:   http://" + host + ":" + printedPort + "/");
@@ -372,7 +372,7 @@ check_stopped() {
 set -m
 start_launcher() {
   [[ ! -s $work/output ]] || fail "launcher started with output from the previous case"
-  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" "$@" >> "$work/output" 2>&1 &
+  PAVIA_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" "$@" >> "$work/output" 2>&1 &
   launcher=$!
 }
 
@@ -389,6 +389,7 @@ serve() {
     fi
     sleep 0.05
   done
+  [[ $(ls -A "$TMPDIR") == "pavia-$app."* ]] || fail "missing temporary directory for $app"
   url=$(sed -n "s/^Pavia ${app}: //p" "$work/output")
   "$REAL_NODE" -e 'fetch(process.argv[1]).then(r => r.text()).then(t => { if (t !== "preview") process.exit(1); })' "$url" || fail "page unavailable"
   if ! grep -Fq 'minutes' "$work/output" || ! grep -Fq 'stub cargo progress' "$work/output"; then
@@ -478,7 +479,7 @@ serve 'npx --yes pnpm@12.24.0'
 ln -s "$work/tool-stub" "$bin/pnpm"
 for step in slow-install preview-timeout; do
   rm -f "$work/probing"
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
+  FAIL_STEP=$step PAVIA_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
 import errno
 import os
 from pathlib import Path

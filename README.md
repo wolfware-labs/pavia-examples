@@ -125,7 +125,7 @@ The shell tests exercise startup and shutdown. They require `python3` for the te
 
 | Symptom | What to do |
 | --- | --- |
-| Port 4173 is in use | Run `PAVIA_DEMO_PORT=0 ./run.sh` to pick a free port. Open the URL it prints. You can also set a specific port from 1 to 65535. If another program takes the port while it builds, the launcher prints Vite's port error and stops without printing a URL, so rerun the command to pick a new port. |
+| Port 4173 is in use | Run `PAVIA_PORT=0 ./run.sh` to pick a free port. Open the URL it prints. You can also set a specific port from 1 to 65535. If another program takes the port while it builds, the launcher prints Vite's port error and stops without printing a URL, so rerun the command to pick a new port. |
 | Rust, Cargo, or Node is too old | Run `./run.sh --check` to see which tool needs an update. Install the version listed under Prerequisites, then repeat the check. |
 | The linker is missing | Install the C toolchain for your system listed under Prerequisites, then repeat the check. |
 | The first build is still compiling crates | Leave it running while Cargo prints its progress. The URL appears after both the server and page are ready. |
