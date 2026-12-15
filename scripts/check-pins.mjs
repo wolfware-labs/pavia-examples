@@ -95,6 +95,14 @@ for (const [file, doc] of memberManifests) {
   }
 }
 
+const dependencySections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+function clientEntries(pkg) {
+  return dependencySections
+    .filter(section => Object.hasOwn(pkg?.[section] ?? {}, client))
+    .map(section => pkg[section][client]);
+}
+
 const clientImporters = new Set();
 const webPackages = inspect(workspace, text => workspacePackages(parseYaml(text).packages)) ?? [];
 try {
@@ -123,11 +131,14 @@ try {
   errors.push(`git ls-files: ${error.message.split("\n")[0]}`);
 }
 
-for (const member of webPackages) {
-  const file = `${member}/package.json`;
+for (const member of [".", ...webPackages]) {
+  const file = join(member, "package.json");
   inspect(file, (text) => {
-    const version = JSON.parse(text).dependencies?.[client];
-    pin(client, version, "", location(file, text, /"@pavia\/client"\s*:/));
+    const entries = clientEntries(JSON.parse(text));
+    if (!entries.length && member === ".") return;
+    const where = location(file, text, /"@pavia\/client"\s*:/);
+    if (!entries.length) errors.push(`${where}: missing ${client} dependency`);
+    for (const version of entries) pin(client, version, "", where);
     clientImporters.add(member);
   });
 }
@@ -169,18 +180,20 @@ inspect(pnpmLock, (text) => {
   if (applications.length !== 1) throw new Error("expected one application lock document");
   const lock = applications[0];
   const entries = Object.entries(lock.packages ?? {}).filter(([id]) => id.startsWith(`${client}@`));
-  for (const member of webPackages) {
-    const dependencies = lock.importers[member]?.dependencies;
-    if (!dependencies && !clientImporters.has(member)) continue;
-    if (!dependencies) {
+  const registryPackage = entries.length === 1 && registryResolution(entries[0][1]?.resolution);
+  for (const member of new Set([...clientImporters, ...Object.keys(lock.importers)])) {
+    const importer = lock.importers[member];
+    const dependencies = clientEntries(importer);
+    if (!dependencies.length && !clientImporters.has(member)) continue;
+    if (!dependencySections.some(section => importer?.[section])) {
       errors.push(`${pnpmLock}: missing ${member} importer dependencies`);
       continue;
     }
-    const dep = dependencies[client];
-    const version = pinned(client) ?? dep?.version;
-    if (!dep || !versionPattern.test(version) || dep.specifier !== version || dep.version !== version ||
-        entries.length !== 1 || entries[0][0] !== `${client}@${version}` || !registryResolution(entries[0][1]?.resolution)) {
-      const local = entries.some(([id]) => id.startsWith(`${client}@file:`)) || dep?.version?.startsWith?.("file:");
+    const version = pinned(client) ?? dependencies[0]?.version;
+    if (!registryPackage || !versionPattern.test(version) || entries[0][0] !== `${client}@${version}` ||
+        !dependencies.length || dependencies.some(dep => dep?.specifier !== version || dep?.version !== version)) {
+      const local = entries.some(([id]) => id.startsWith(`${client}@file:`)) ||
+        dependencies.some(dep => dep?.version?.startsWith?.("file:"));
       const detail = local ? " (found a file: dependency)" : "";
       errors.push(`${pnpmLock}: ${client} must resolve to its exact npm registry release${detail}`);
     }

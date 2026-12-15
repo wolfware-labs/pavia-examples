@@ -24,6 +24,7 @@ ${checksum}`;
 }
 
 const files = {
+  "package.json": "{}",
   [manifest]: `[workspace]
 members = ["demo/server"]
 
@@ -273,3 +274,47 @@ for (const [script, expected] of [["exit 1", "apps.sh exited with status 1"], ["
     assert.deepEqual(tree.run(), { status: 1, errors: [expected] });
   });
 }
+
+const sections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+for (const file of ["package.json", pkg]) {
+  for (const section of sections) {
+    test(`rejects a client range in ${file} ${section}`, t => {
+      const tree = fixture(t);
+      const manifest = JSON.parse(files[file]);
+      manifest[section] = { "@pavia/client": "^0.1.1" };
+      tree.write(file, JSON.stringify(manifest));
+      const result = tree.run();
+      assert.equal(result.status, 1);
+      assert.ok(result.errors.some(line => line.startsWith(file) && line.includes("@pavia/client")));
+    });
+  }
+}
+
+for (const section of sections) {
+  test(`checks the root lock importer under ${section}`, t => {
+    const tree = fixture(t);
+    tree.replace(pnpmLock, "  .: {}", `  .:\n    ${section}:\n      '@pavia/client': {specifier: 0.1.1, version: link:../client}`);
+    assert.deepEqual(tree.run(), { status: 1, errors: [badClientLock] });
+  });
+}
+
+test("checks client entries even in an extra importer", t => {
+  const tree = fixture(t);
+  tree.replace(pnpmLock, "  .: {}", "  .: {}\n  tools:\n    devDependencies:\n      '@pavia/client': {specifier: 0.1.1, version: 0.2.0}");
+  assert.deepEqual(tree.run(), { status: 1, errors: [badClientLock] });
+});
+
+test("accepts the locked registry version in another dependency section", t => {
+  const tree = fixture(t);
+  tree.replace(pkg, '"dependencies"', '"devDependencies"');
+  tree.replace(pnpmLock, "    dependencies:", "    devDependencies:");
+  assert.deepEqual(tree.run(), { status: 0, errors: [] });
+});
+
+test("requires an importer entry for a root client pin", t => {
+  const tree = fixture(t);
+  tree.write("package.json", files[pkg]);
+  const result = tree.run();
+  assert.equal(result.status, 1);
+  assert.ok(result.errors.some(line => line.includes("importer")));
+});
