@@ -150,7 +150,12 @@ for (const [name, file, old, replacement, diagnostic] of [
 }
 
 for (const name of ["pavia-server", "pavia-codegen", "pavia-proto"]) {
-  for (const [label, field] of [["missing", ""], ["empty", 'checksum = ""']]) {
+  for (const [label, field] of [
+    ["missing", ""],
+    ["empty", 'checksum = ""'],
+    ["blank", 'checksum = "  "'],
+    ["non-string", "checksum = 1"],
+  ]) {
     test(`rejects ${name} with a checksum that is ${label}`, (t) => {
       const tree = fixture(t);
       const entry = lockedCrate(name);
