@@ -183,6 +183,18 @@ describe("tappedWebSocket", () => {
     ]);
   });
 
+  it("counts the UTF-8 bytes of incoming text messages", () => {
+    const { socket, seen } = tapped();
+    for (const text of ["A", "é", "界", "🌍", ""]) socket.deliver(text);
+    expect(seen.map(({ type, bytes }) => [type, bytes])).toEqual([
+      ["undecodable", 1],
+      ["undecodable", 2],
+      ["undecodable", 3],
+      ["undecodable", 4],
+      ["undecodable", 0],
+    ]);
+  });
+
   it("reports an outgoing message that does not split as undecodable and still sends it", () => {
     const { socket, seen } = tapped();
     const garbage = Uint8Array.from([0, 1, 2]);

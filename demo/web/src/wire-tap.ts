@@ -135,7 +135,7 @@ function methodOf(frame: WsFrame["frame"]): string | undefined {
 }
 
 function lengthOf(data: unknown): number {
-  if (typeof data === "string") return data.length;
+  if (typeof data === "string") return new TextEncoder().encode(data).byteLength;
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
   return 0;
 }
