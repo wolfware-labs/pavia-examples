@@ -9,8 +9,7 @@
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "build": "vite build",
-    "e2e": "playwright test",
-    "lint": "eslint ."
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@pavia/client": "0.1.1",

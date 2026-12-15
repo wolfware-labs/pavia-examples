@@ -40,12 +40,14 @@ jobs:
           cache: pnpm
           cache-dependency-path: pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -r run typecheck
+      - run: pnpm run typecheck
       - run: pnpm run lint
-      - run: pnpm -r test
+      - run: pnpm test
 
   e2e:
+    name: e2e ${{ matrix.app }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - app: demo
@@ -119,7 +121,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           bash scripts/test-run.sh
-          shellcheck run.sh scripts/test-run.sh
+          shellcheck run.sh scripts/test-run.sh scripts/apps.sh
       - run: pnpm install --frozen-lockfile
       - run: node --test scripts/check-pins.test.mjs
       - run: node scripts/check-pins.mjs
