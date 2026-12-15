@@ -80,6 +80,8 @@ inspect(cargoLock, (text) => {
     required.delete(entry.name);
     if (entry.source !== registry || (pins.has(entry.name) && entry.version !== pins.get(entry.name))) {
       errors.push(`${cargoLock}: ${entry.name} ${entry.version} must resolve to the pinned crates.io release`);
+    } else if (typeof entry.checksum !== "string" || !entry.checksum.trim()) {
+      errors.push(`${cargoLock}: ${entry.name} ${entry.version} must have a non-empty crates.io checksum`);
     }
   }
   for (const name of required) errors.push(`${cargoLock}: missing ${name} package`);

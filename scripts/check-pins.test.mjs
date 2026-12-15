@@ -13,6 +13,16 @@ const pkg = "demo/web/package.json";
 const pnpmLock = "demo/web/pnpm-lock.yaml";
 const registry = 'source = "registry+https://github.com/rust-lang/crates.io-index"';
 const badClientLock = `${pnpmLock}: @pavia/client must resolve to its exact npm registry release`;
+const checksum = 'checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
+
+function lockedCrate(name) {
+  return `[[package]]
+name = "${name}"
+version = "0.1.1"
+${registry}
+${checksum}`;
+}
+
 const files = {
   [manifest]: `[package]
 name = "pavia-demo-server"
@@ -31,15 +41,11 @@ pavia-codegen = "=0.1.1"
 name = "pavia-demo-server"
 version = "0.1.0"
 
-[[package]]
-name = "pavia-server"
-version = "0.1.1"
-${registry}
+${lockedCrate("pavia-server")}
 
-[[package]]
-name = "pavia-codegen"
-version = "0.1.1"
-${registry}
+${lockedCrate("pavia-codegen")}
+
+${lockedCrate("pavia-proto")}
 `,
   [pnpmLock]: `---
 lockfileVersion: '9.0'
@@ -113,8 +119,8 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["client version mismatch", pkg, "0.1.1", "0.2.0", /@pavia\/client.*0\.2\.0/],
   ["client range", pkg, "0.1.1", "^0.1.1", /package\.json.*@pavia\/client/],
   ["missing registry source", cargoLock, registry, "", /Cargo\.lock.*pavia-server/],
-  ["unregistered transitive crate", cargoLock, "version = 4",
-    'version = 4\n\n[[package]]\nname = "pavia-proto"\nversion = "0.1.1"', `${cargoLock}: pavia-proto 0.1.1 must resolve to the pinned crates.io release`],
+  ["unregistered transitive crate", cargoLock, lockedCrate("pavia-proto"),
+    lockedCrate("pavia-proto").replace(registry, ""), `${cargoLock}: pavia-proto 0.1.1 must resolve to the pinned crates.io release`],
   ["missing root name", manifest, 'name = "pavia-demo-server"', "", `${manifest}: missing package.name`],
   ["missing locked codegen", cargoLock, 'name = "pavia-codegen"', 'name = "other"', `${cargoLock}: missing pavia-codegen package`],
   ["unnamed lock entry", cargoLock, 'name = "pavia-server"', "", `${cargoLock}: package entry is missing its name`],
@@ -141,6 +147,20 @@ for (const [name, file, old, replacement, diagnostic] of [
     if (typeof diagnostic === "string") assert.deepEqual(result.errors, [diagnostic]);
     else assert.match(result.errors.join("\n"), diagnostic);
   });
+}
+
+for (const name of ["pavia-server", "pavia-codegen", "pavia-proto"]) {
+  for (const [label, field] of [["missing", ""], ["empty", 'checksum = ""']]) {
+    test(`rejects ${name} with a checksum that is ${label}`, (t) => {
+      const tree = fixture(t);
+      const entry = lockedCrate(name);
+      tree.replace(cargoLock, entry, entry.replace(checksum, field));
+      assert.deepEqual(tree.run(), {
+        status: 1,
+        errors: [`${cargoLock}: ${name} 0.1.1 must have a non-empty crates.io checksum`],
+      });
+    });
+  }
 }
 
 for (const file of Object.keys(files)) {
