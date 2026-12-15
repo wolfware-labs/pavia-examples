@@ -29,7 +29,7 @@ describe("vite preview /rt upgrades", () => {
     backend.listen(0, host);
     await once(backend, "listening");
     outDir = await mkdtemp(join(tmpdir(), "pavia-preview-test-"));
-    const web = fileURLToPath(new URL("../../../demo/web/", import.meta.url));
+    const web = fileURLToPath(new URL("./preview/", import.meta.url));
     const env = { ...process.env, NO_COLOR: "1", PAVIA_SERVER: `ws://${host}:${backend.address().port}` };
     delete env.FORCE_COLOR;
     const vite = fileURLToPath(new URL("bin/vite.js", import.meta.resolve("vite/package.json")));
