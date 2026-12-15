@@ -2,18 +2,7 @@ import console from "node:console";
 import process from "node:process";
 import { URL } from "node:url";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-
-const requireParser = createRequire(import.meta.url);
-function loadParser(name) {
-  try {
-    return requireParser(name);
-  } catch (error) {
-    if (error.code !== "MODULE_NOT_FOUND") throw error;
-    console.error("check-pins: run pnpm install in the repository root first");
-    process.exit(1);
-  }
-}
+import { loadParser } from "./parser.mjs";
 
 const { parse: parseToml } = loadParser("smol-toml");
 const { parse: parseYaml, parseAllDocuments } = loadParser("yaml");

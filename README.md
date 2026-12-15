@@ -115,6 +115,8 @@ Vitest runs the web unit tests. Playwright starts its own demo on a free port, r
 bash scripts/test-run.sh
 node --test scripts/check-pins.test.mjs
 node scripts/check-pins.mjs
+node --test scripts/check-matrix.test.mjs
+node scripts/check-matrix.mjs
 ```
 
 The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. The last two commands use the dependencies installed at the repository root to test the pin checker and check the workspace registry pins.

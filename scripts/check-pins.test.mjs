@@ -1,13 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import test from "node:test";
-import process from "node:process";
-import { fileURLToPath, URL } from "node:url";
+import { checkFixture } from "./check-fixture.mjs";
 
-const checker = fileURLToPath(new URL("./check-pins.mjs", import.meta.url));
 const manifest = "Cargo.toml";
 const server = "demo/server/Cargo.toml";
 const web = "demo/web";
@@ -84,40 +80,8 @@ snapshots:
 `,
 };
 
-function fixture(t, { installed = true } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "pavia-pins-"));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  for (const [relative, contents] of Object.entries(files)) {
-    mkdirSync(dirname(join(root, relative)), { recursive: true });
-    writeFileSync(join(root, relative), contents);
-  }
-  const script = join(root, "scripts/check-pins.mjs");
-  mkdirSync(dirname(script));
-  copyFileSync(checker, script);
-  if (installed) {
-    const modules = fileURLToPath(new URL("../node_modules", import.meta.url));
-    symlinkSync(modules, join(root, "node_modules"), "dir");
-  }
-  return {
-    replace(file, original, replacement) {
-      const path = join(root, file);
-      const before = readFileSync(path, "utf8");
-      assert.ok(before.includes(original));
-      writeFileSync(path, before.replace(original, replacement));
-    },
-    write(file, contents) {
-      mkdirSync(dirname(join(root, file)), { recursive: true });
-      writeFileSync(join(root, file), contents);
-    },
-    remove(file) {
-      rmSync(join(root, file));
-    },
-    run(cwd = root) {
-      const { status, stderr, error } = spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
-      assert.ifError(error);
-      return { status, errors: stderr.trim() ? stderr.trim().split("\n") : [] };
-    },
-  };
+function fixture(t, options) {
+  return checkFixture(t, "check-pins.mjs", ["parser.mjs"], files, options);
 }
 
 test("accepts exact registry pins and the local root identified by its manifest", (t) => {
