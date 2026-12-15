@@ -81,7 +81,9 @@ snapshots:
 };
 
 function fixture(t, options) {
-  return checkFixture(t, "check-pins.mjs", ["parser.mjs"], files, options);
+  const tree = checkFixture(t, "check-pins.mjs", ["parser.mjs", "apps.sh", "apps.mjs"], files, options);
+  tree.initGit();
+  return tree;
 }
 
 test("accepts exact registry pins and the local root identified by its manifest", (t) => {
@@ -158,8 +160,9 @@ for (const file of Object.keys(files)) {
     tree.remove(file);
     const result = tree.run();
     assert.equal(result.status, 1);
-    assert.equal(result.errors.length, 1);
-    assert.ok(result.errors[0].includes(file));
+    const expected = [`${file}: missing file`];
+    if (file === server || file === pkg) expected.push("apps.sh returned an empty list");
+    assert.deepEqual(result.errors.sort(), expected.sort());
   });
 }
 
@@ -167,7 +170,7 @@ test("checks the client lock against the crate pin without package.json", (t) =>
   const tree = fixture(t);
   tree.remove(pkg);
   tree.replace(pnpmLock, files[pnpmLock], files[pnpmLock].replaceAll("0.1.1", "0.2.0"));
-  assert.deepEqual(tree.run(), { status: 1, errors: [`${pkg}: missing file`, badClientLock] });
+  assert.deepEqual(tree.run(), { status: 1, errors: ["apps.sh returned an empty list", `${pkg}: missing file`, badClientLock] });
 });
 
 test("reports only the two local dependency sources when the manifests and locks exist", (t) => {
@@ -227,5 +230,46 @@ for (const [label, entry, section] of [
     const tree = fixture(t);
     tree.replace(server, "[dependencies]\npavia-server.workspace = true", `${section}\n${entry}`);
     assert.match(tree.run().errors.join("\n"), /demo\/server\/Cargo\.toml.*pavia-server.*workspace/);
+  });
+}
+
+for (const [label, file, expected] of [
+  ["Cargo members", manifest, "lab/server"],
+  ["pnpm packages", workspace, "lab/web"],
+]) {
+  test(`requires every app in the ${label}`, t => {
+    const tree = fixture(t);
+    tree.write("lab/server/Cargo.toml", files[server]);
+    tree.write("lab/web/package.json", files[pkg]);
+    const result = tree.run();
+    assert.equal(result.status, 1);
+    assert.ok(result.errors.some(line => line.includes(file) && line.includes(expected)));
+  });
+}
+
+for (const file of ["lab/server/Cargo.lock", "lab/web/pnpm-lock.yaml", "tools/Cargo.toml", server]) {
+  test(`rejects tracked nested workspace files at ${file}`, t => {
+    const tree = fixture(t);
+    if (file === server) tree.replace(server, "[package]", "[workspace]\n\n[package]");
+    else tree.write(file, file.endsWith(".toml") ? "[workspace]\n" : "");
+    tree.track(file);
+    const result = tree.run();
+    assert.equal(result.status, 1);
+    assert.ok(result.errors.some(line => line.includes(file)));
+  });
+}
+
+test("ignores untracked nested workspace files", t => {
+  const tree = fixture(t);
+  tree.write("lab/server/Cargo.lock", "");
+  tree.write("scratch/Cargo.toml", "[workspace]\n");
+  assert.deepEqual(tree.run(), { status: 0, errors: [] });
+});
+
+for (const [script, expected] of [["exit 1", "apps.sh exited with status 1"], ["exit 0", "apps.sh returned an empty list"]]) {
+  test(`reports discovery failure: ${expected}`, t => {
+    const tree = fixture(t);
+    tree.write("scripts/apps.sh", script);
+    assert.deepEqual(tree.run(), { status: 1, errors: [expected] });
   });
 }

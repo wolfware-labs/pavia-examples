@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -23,6 +23,13 @@ export function checkFixture(t, checker, helpers, files, { installed = true } = 
     symlinkSync(modules, join(root, "node_modules"), "dir");
   }
   return {
+    initGit() {
+      execFileSync("git", ["init", "--quiet"], { cwd: root });
+      execFileSync("git", ["add", "--", "."], { cwd: root });
+    },
+    track(file) {
+      execFileSync("git", ["add", "--", file], { cwd: root });
+    },
     replace(file, original, replacement) {
       const path = join(root, file);
       const before = readFileSync(path, "utf8");

@@ -1,3 +1,6 @@
+import { execFileSync } from "node:child_process";
+import { basename, dirname, join } from "node:path";
+import { listApps } from "./apps.mjs";
 import console from "node:console";
 import process from "node:process";
 import { URL } from "node:url";
@@ -16,10 +19,11 @@ const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const pins = new Map();
 let baseline;
 const errors = [];
+const root = join(import.meta.dirname, "..");
 
 function inspect(file, check) {
   try {
-    return check(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+    return check(readFileSync(join(root, file), "utf8"));
   } catch (error) {
     errors.push(`${file}: ${error.code === "ENOENT" ? "missing file" : error.message.split("\n")[0]}`);
   }
@@ -93,6 +97,32 @@ for (const [file, doc] of memberManifests) {
 
 const clientImporters = new Set();
 const webPackages = inspect(workspace, text => workspacePackages(parseYaml(text).packages)) ?? [];
+try {
+  for (const app of listApps(root)) {
+    if (members.length && !members.includes(`${app}/server`)) errors.push(`${manifest}: missing workspace member ${app}/server`);
+    if (webPackages.length && !webPackages.includes(`${app}/web`)) errors.push(`${workspace}: missing workspace package ${app}/web`);
+  }
+} catch (error) {
+  errors.push(error.message);
+}
+
+try {
+  const tracked = execFileSync("git", ["ls-files", "-z", "--", "*/Cargo.lock", "*/pnpm-lock.yaml", "*/Cargo.toml"], {
+    cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  });
+  for (const file of tracked.split("\0").filter(Boolean)) {
+    if (basename(file) !== manifest) {
+      errors.push(`${file}: use the repository root lockfile`);
+      continue;
+    }
+    const member = members.includes(dirname(file));
+    const doc = member ? memberManifests.get(file) : inspect(file, parseToml);
+    if (doc && Object.hasOwn(doc, "workspace")) errors.push(`${file}: only the root may define a workspace`);
+  }
+} catch (error) {
+  errors.push(`git ls-files: ${error.message.split("\n")[0]}`);
+}
+
 for (const member of webPackages) {
   const file = `${member}/package.json`;
   inspect(file, (text) => {
