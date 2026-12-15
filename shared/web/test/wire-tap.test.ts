@@ -1,6 +1,6 @@
 import { encodeMessages, FrameType, payloadLength, type RawFrame, toRawFrame, type WsFrame } from "@pavia/client";
 import { describe, expect, it } from "vitest";
-import { RoundTrips, type TappedFrame, tappedWebSocket } from "../src/wire-tap.js";
+import { RoundTrips, type TappedFrame, tappedWebSocket } from "examples-page/wire-tap";
 
 type Listener = ((event: { readonly data: unknown }) => void) | null;
 

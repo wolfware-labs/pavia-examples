@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dropOldest, MAX_LINES } from "../src/list.js";
+import { dropOldest, MAX_LINES } from "examples-page/list";
 
 interface FakeList {
   childElementCount: number;

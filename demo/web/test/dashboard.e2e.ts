@@ -1,4 +1,4 @@
-import { expect, frames, openDemo, panel, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, test } from "examples-page/testing/demo-page";
 
 const QUIET_MS = 1_000;
 const STOPPED = "Stopped: the page sent CANCEL, which the server answers with ERROR CANCELLED (see the frames)";

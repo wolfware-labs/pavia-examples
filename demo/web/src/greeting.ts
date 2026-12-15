@@ -1,6 +1,6 @@
 import { GreetingClient, GreetingHelloError } from "./contract.js";
 import { reason } from "./name-error.js";
-import { openPanel, part, showResult } from "./panel.js";
+import { openPanel, part, showResult } from "examples-page/panel";
 
 /** The unary call: send a name to `greeting/hello` and show the answer or the reason it was refused. */
 export async function mountGreeting(section: HTMLElement): Promise<void> {

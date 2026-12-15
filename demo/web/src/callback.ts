@@ -1,6 +1,6 @@
 import { StatusError } from "@pavia/client";
 import { CallbackClient, registerCallbackHandlers } from "./contract.js";
-import { openPanel, part, showResult } from "./panel.js";
+import { openPanel, part, showResult } from "examples-page/panel";
 
 const SENT = "The server called you, then sent you a notification.";
 const NOTHING_SENT = "The server called you. You did not say yes, so it sent nothing.";

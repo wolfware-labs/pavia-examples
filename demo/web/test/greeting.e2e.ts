@@ -1,4 +1,4 @@
-import { expect, frames, openDemo, panel, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, test } from "examples-page/testing/demo-page";
 
 test("greets a name: a CALL goes out and a RESULT comes back", async ({ page }) => {
   await openDemo(page);

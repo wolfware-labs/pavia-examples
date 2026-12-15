@@ -1,4 +1,4 @@
-import { expect, frames, openDemo, panel, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, test } from "examples-page/testing/demo-page";
 
 const PANELS = ["Unary call", "Server stream", "Bidirectional stream", "Server calls and notifications"];
 

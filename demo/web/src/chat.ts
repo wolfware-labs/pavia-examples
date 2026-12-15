@@ -1,9 +1,9 @@
 import { StatusError } from "@pavia/client";
 import { ChatClient } from "./contract.js";
-import { Lines } from "./lines.js";
-import { showList } from "./list.js";
-import { openPanel, part, showResult } from "./panel.js";
-import { RoundTrips } from "./wire-tap.js";
+import { Lines } from "examples-page/lines";
+import { showList } from "examples-page/list";
+import { openPanel, part, showResult } from "examples-page/panel";
+import { RoundTrips } from "examples-page/wire-tap";
 
 /**
  * The bidirectional stream: each submitted line is pushed into one `chat/echo` call and comes back on it, with the

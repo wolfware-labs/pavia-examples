@@ -1,0 +1,22 @@
+{
+  "name": "examples-page",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./panel": "./src/panel.ts",
+    "./wire-tap": "./src/wire-tap.ts",
+    "./frame-log": "./src/frame-log.ts",
+    "./list": "./src/list.ts",
+    "./lines": "./src/lines.ts",
+    "./testing/demo-page": "./testing/demo-page.ts",
+    "./testing/vite-config": "./testing/vite-config.mjs",
+    "./testing/playwright": "./testing/playwright.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@pavia/client": "0.1.1"
+  }
+}

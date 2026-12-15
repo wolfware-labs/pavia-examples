@@ -1,4 +1,4 @@
-import { expect, frames, openDemo, panel, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, test } from "examples-page/testing/demo-page";
 
 test("echoes each line on one call: ITEMs go out and come back, with the wire time of each", async ({ page }) => {
   await openDemo(page);

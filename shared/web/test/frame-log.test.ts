@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeFrame } from "../src/frame-log.js";
+import { describeFrame } from "examples-page/frame-log";
 
 describe("describeFrame", () => {
   it("reads as who sent what on which stream", () => {

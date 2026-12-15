@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { Lines } from "../src/lines.js";
+import { Lines } from "examples-page/lines";
 
 async function take(lines: Lines, count: number): Promise<string[]> {
   const taken: string[] = [];

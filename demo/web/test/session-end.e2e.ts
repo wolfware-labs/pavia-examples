@@ -1,4 +1,4 @@
-import { expect, openDemo, panel, result, test } from "./demo-page.js";
+import { expect, openDemo, panel, result, test } from "examples-page/testing/demo-page";
 
 const ENDED = "Session ended, reload the page";
 const QUIET_MS = 1_000;
