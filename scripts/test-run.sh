@@ -42,7 +42,7 @@ passed "executable launcher"
 
 bin=$work/bin
 mkdir -p "$bin"
-for tool in bash cat dirname node sed uname; do
+for tool in bash cat dirname grep node sed uname; do
   ln -s "$(command -v "$tool")" "$bin/$tool"
 done
 cat > "$bin/cargo" <<'STUB'
@@ -140,9 +140,7 @@ case $tool in
     esac ;;
   node)
     [[ ${BROKEN_NODE:-0} == 0 ]] || exit 1
-    if [[ ${FAIL_STEP:-} == preview-timeout && ${2:-} == *AbortSignal.timeout* ]]; then
-      : > "$STUB_DIR/probing"
-    fi
+    if [[ ${FAIL_STEP:-} == preview-unready && ${2:-} == *fetch\(* ]]; then exit 0; fi
     if [[ ${1:-} == --version ]]; then echo "${NODE_VERSION-v24.0.0}"; else exec "$REAL_NODE" "$@"; fi
     ;;
   uname) echo "${TEST_OS-Linux}" ;;
@@ -253,6 +251,13 @@ const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 const failure = process.env.FAIL_STEP;
+if (role === "preview" && failure === "preview-unready") {
+  setTimeout(() => {
+    console.error("stub preview could not bind the port");
+    process.exit(1);
+  }, 1000);
+  return;
+}
 if (role === "preview" && failure === "preview-exit") {
   console.error("Port is already in use");
   process.exit(1);
@@ -287,6 +292,12 @@ server.listen(Number(port || 0), "127.0.0.1", () => {
     const address = "ws://127.0.0.1:" + server.address().port;
     fs.writeFileSync(dir + "/address", address);
     if (failure !== "server-timeout") console.log("listening " + address + "/rt");
+  } else if (failure === "preview-timeout") {
+    fs.writeFileSync(dir + "/probing", "");
+  } else {
+    const plainPort = String(server.address().port);
+    const printedPort = process.env.NO_COLOR === "1" ? plainPort : "\x1b[1m" + plainPort + "\x1b[22m";
+    console.log("  ➜  Local:   http://127.0.0.1:" + printedPort + "/");
   }
 });
 STUB
@@ -361,9 +372,22 @@ serve() {
   passed "build and serve through $manager${signal:+ then stop on $signal}${FAIL_STEP:+ ($FAIL_STEP)}"
 }
 
+unset NO_COLOR
 while IFS='|' read -r step label message log; do
   code=0
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 || code=$?
+  FAIL_STEP=$step PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" > "$work/output" 2>&1 &
+  launcher=$!
+  deadline=$((SECONDS + 45))
+  while kill -0 "$launcher" 2>/dev/null && ! grep -q '^Pavia demo:' "$work/output"; do
+    [[ $SECONDS -lt $deadline ]] || fail "$label did not stop"
+    sleep 0.1
+  done
+  if grep -q '^Pavia demo:' "$work/output"; then
+    cat "$work/output" >&2
+    fail "$label announced a URL before the preview was ready"
+  fi
+  wait "$launcher" || code=$?
+  launcher=
   if [[ $code != 1 ]] || ! grep -Fxq "$message" "$work/output" || ! grep -Fxq "$log" "$work/output"; then
     cat "$work/output" >&2
     fail "missing $label diagnostic"
@@ -374,6 +398,7 @@ done <<'CASES'
 cargo|cargo build failure|run.sh: cargo build failed|stub cargo progress
 install|pnpm install failure|run.sh: pnpm install failed|stub pnpm install
 vite|vite build failure|run.sh: vite build failed|stub vite build
+preview-unready|HTTP probe alone|run.sh: vite preview stopped before it answered|stub preview could not bind the port
 preview-exit|preview-exit prints the log and stops|run.sh: vite preview stopped before it answered|Port is already in use
 server-exit|server-exit prints the log and stops|run.sh: the server stopped before it listened|stub server exited early
 server-timeout|server-timeout prints the log and stops|run.sh: the server did not listen within 30 s|stub server awaiting readiness
@@ -386,6 +411,7 @@ rm "$bin/pnpm"
 serve 'npx --yes pnpm@12.24.0'
 ln -s "$work/tool-stub" "$bin/pnpm"
 for step in slow-install preview-timeout; do
+  rm -f "$work/probing"
   FAIL_STEP=$step PAVIA_DEMO_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
 import errno
 import os

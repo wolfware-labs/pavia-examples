@@ -170,7 +170,7 @@ server_ready() {
 }
 
 preview_ready() {
-  node -e 'fetch(process.argv[1], { signal: AbortSignal.timeout(500) }).then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))' "$url"
+  grep -Eq "(^|[[:blank:]])Local:[[:blank:]]+http://127[.]0[.]0[.]1:${port}/$" "$work/preview.log"
 }
 
 : > "$work/server.log"
@@ -184,7 +184,7 @@ cd "$package"
 "${pnpm_cmd[@]}" install --frozen-lockfile || fail "pnpm install failed"
 "${pnpm_cmd[@]}" exec vite build --outDir "$work/dist" --emptyOutDir || fail "vite build failed"
 set -m
-PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
+NO_COLOR=1 PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
 preview_pid=$!
 set +m
 url=http://127.0.0.1:$port/
