@@ -16,7 +16,6 @@ const WAVE_FLOOR: u32 = 10;
 const WAVE_STEP: u32 = 4;
 
 #[derive(Debug, Contract)]
-#[pavia(crate = "pavia_server::contract")]
 struct Reading {
   tick: u32,
   value: u32,

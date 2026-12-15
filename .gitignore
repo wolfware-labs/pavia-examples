@@ -3,7 +3,3 @@ node_modules/
 dist/
 test-results/
 playwright-report/
-/.cargo/config.toml
-/demo/web/.pnpmfile.cjs
-/demo/server/Cargo.lock
-/demo/web/pnpm-lock.yaml

@@ -11,7 +11,6 @@ use crate::invalid_argument;
 const MAX_NAME_CHARS: u32 = 40;
 
 #[derive(Debug, Contract)]
-#[pavia(crate = "pavia_server::contract")]
 enum NameError {
   Empty,
   TooLong { max: u32 },
