@@ -56,7 +56,7 @@ expect_run() {
   local label=$1 expected=$2 needle=$3 code=0
   shift 3
   : > "$CARGO_LOG"
-  PATH=$bin "$BASH" "$root/run.sh" "$@" > "$work/output" 2>&1 || code=$?
+  PATH=$bin "$BASH" "${test_launcher:-$root/run.sh}" "$@" > "$work/output" 2>&1 || code=$?
   if [[ $code -ne $expected ]] || ! grep -Fq -- "$needle" "$work/output"; then
     cat "$work/output" >&2
     fail "$label expected exit $expected and [$needle], got $code"
@@ -69,7 +69,10 @@ expect_run() {
   passed "$label"
 }
 
-expect_run "short help" 0 'Usage:' -h
+exact_output='Usage: ./run.sh [<app>] [--check | -h | --help]
+
+Start the named app (default: demo). Use --check to check prerequisites.
+Set PAVIA_DEMO_PORT to the page port (default 4173), or 0 for a free port.' expect_run "short help" 0 'Usage:' -h
 expect_run "long help" 0 'Usage:' --help
 expect_run "unknown argument" 2 'Usage:' --unknown
 expect_run "extra argument" 2 'Usage:' --help extra
@@ -123,13 +126,23 @@ occupied_port 0 '' "occupied loopback port"
 occupied_port 8080 08080 "leading zero denotes a decimal port"
 occupied_port 65535 65535 "highest valid port"
 fixture=$work/project
-mkdir -p "$fixture/demo/server" "$fixture/demo/web"
-mkdir -p "$fixture/lab/server" "$fixture/lab/web" "$fixture/partial/server" "$fixture/partial/web"
-for app in demo lab; do
+mkdir -p "$fixture/partial/server" "$fixture/partial/web"
+for app in demo lab DEMO é; do
+  mkdir -p "$fixture/$app/server" "$fixture/$app/web"
   touch "$fixture/$app/server/Cargo.toml" "$fixture/$app/web/package.json"
 done
 touch "$fixture/partial/web/package.json"
+mkdir "$fixture/scripts"
+cp "$root/scripts/apps.sh" "$fixture/scripts/"
 cp "$root/run.sh" "$fixture/run.sh"
+test_locale=C.UTF-8
+if locale -a | grep -Eiq '^en_US\.utf-?8$'; then test_locale=en_US.UTF-8; fi
+for name in demo/ ./demo "../${fixture##*/}/demo" DEMO lab/ ./lab é; do
+  LC_ALL=$test_locale test_launcher=$fixture/run.sh expect_run "refuse existing app spelling [$name]" 2 'Usage:' "$name" -h
+done
+listed=$(cd "$work" && LC_ALL=$test_locale "$BASH" "$fixture/scripts/apps.sh")
+[[ $listed == $'demo\nlab' ]] || fail "unexpected app list [$listed]"
+passed "list sorted apps from another folder"
 cp "$root/Cargo.toml" "$fixture/Cargo.toml"
 cp "$root/package.json" "$fixture/package.json"
 export REAL_NODE
@@ -223,6 +236,7 @@ for missing in server web; do
   passed "app missing $missing manifest"
 done
 check "all prerequisites present" 0
+[[ $(cat "$work/output") == "run.sh: prerequisites met" ]] || fail "unexpected --check output"
 grep -Fxq 'pnpm --version' "$TOOL_LOG" || fail "check must use the installed pnpm"
 for tool in rustc cargo node; do
   rm "$bin/$tool"

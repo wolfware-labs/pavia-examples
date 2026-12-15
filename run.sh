@@ -21,10 +21,11 @@ usage_error() {
 }
 
 root=$(cd "$(dirname "$0")" && pwd)
+source "$root/scripts/apps.sh"
+
 select_app() {
-  local LC_ALL=C
-  [[ -z $app && $1 =~ ^[a-z]+$ ]] || usage_error
-  [[ -f $root/$1/server/Cargo.toml && -f $root/$1/web/package.json ]] || usage_error
+  [[ -z $app ]] || usage_error
+  is_app "$1" || usage_error
   app=$1
 }
 
