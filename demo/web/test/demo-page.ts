@@ -27,6 +27,10 @@ export function panel(page: Page, title: string): Locator {
   return page.getByRole("region", { name: title });
 }
 
+export function result(section: Locator): Locator {
+  return section.getByRole("status").and(section.locator("[data-result]"));
+}
+
 export function frames(section: Locator): Locator {
   return section.getByRole("list", { name: "Frames" }).getByRole("listitem");
 }

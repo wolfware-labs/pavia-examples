@@ -1,4 +1,4 @@
-import { expect, openDemo, panel, test } from "./demo-page.js";
+import { expect, openDemo, panel, result, test } from "./demo-page.js";
 
 const ENDED = "Session ended, reload the page";
 const QUIET_MS = 1_000;
@@ -34,10 +34,10 @@ test("keeps the session-ended line on every panel when the server closes the soc
   expect(sockets).toHaveLength(4);
   await Promise.all(sockets.map((socket) => socket.close()));
 
-  for (const title of TITLES) await expect(panel(page, title).getByRole("status")).toHaveText(ENDED);
+  for (const title of TITLES) await expect(result(panel(page, title))).toHaveText(ENDED);
   await expect(callback.getByText("May I send you a notification?")).toBeHidden();
   await expect(callback.getByRole("button", { name: "Yes" })).toBeHidden();
   await page.waitForTimeout(QUIET_MS);
-  for (const title of TITLES) await expect(panel(page, title).getByRole("status")).toHaveText(ENDED);
+  for (const title of TITLES) await expect(result(panel(page, title))).toHaveText(ENDED);
   for (const title of TITLES) await expect(panel(page, title).getByRole("button").first()).toBeDisabled();
 });

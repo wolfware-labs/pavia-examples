@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { expect, frames, openDemo, panel, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, result, test } from "./demo-page.js";
 
 const TITLE = "Server calls and notifications";
 const CHAT = "Bidirectional stream";
@@ -23,9 +23,10 @@ test("calls the tab back with a question, and on Yes sends it a notification", a
   const waited = Math.floor(performance.now() - shown);
   await callback.getByRole("button", { name: "Yes" }).click();
   await expect(callback.getByText(NOTICE)).toBeVisible();
+  await expect(callback.getByText(NOTICE)).toHaveRole("status");
   const told = await callback.getByText(NOTICE).textContent();
   expect(Number(/(\d+) ms/.exec(told ?? "")?.[1])).toBeGreaterThanOrEqual(waited);
-  await expect(callback.getByRole("status")).toHaveText(SENT);
+  await expect(result(callback)).toHaveText(SENT);
   await expect(frames(callback).filter({ hasText: /^sent RESULT #\d+/ })).toHaveCount(1);
   await expect(frames(callback).filter({ hasText: /^received NOTIFY #\d+ callback\/notice/ })).toHaveCount(1);
   await expect(frames(callback).filter({ hasText: /^received RESULT #\d+/ })).toHaveCount(1);
@@ -44,7 +45,7 @@ test("a keyboard user answers: focus moves to Yes, the question is announced, fo
   await expect(live).toHaveText(QUESTION);
   await expect(callback.getByRole("button", { name: "Yes" })).toBeFocused();
   await page.keyboard.press("Enter");
-  await expect(callback.getByRole("status")).toHaveText(SENT);
+  await expect(result(callback)).toHaveText(SENT);
   await expect(callMe).toBeFocused();
 });
 
@@ -66,7 +67,7 @@ test("a question that arrives while you type elsewhere leaves your focus alone",
   await expect(message).toHaveValue("hello");
   await expect(callback.getByRole("button", { name: "Yes" })).not.toBeFocused();
   await callback.getByRole("button", { name: "No" }).click();
-  await expect(callback.getByRole("status")).toHaveText(NOTHING_SENT);
+  await expect(result(callback)).toHaveText(NOTHING_SENT);
 });
 
 test("sends nothing when the answer is No", async ({ page }) => {
@@ -75,7 +76,7 @@ test("sends nothing when the answer is No", async ({ page }) => {
   const callMe = callback.getByRole("button", { name: "Call me" });
   await callMe.click();
   await callback.getByRole("button", { name: "No" }).click();
-  await expect(callback.getByRole("status")).toHaveText(NOTHING_SENT);
+  await expect(result(callback)).toHaveText(NOTHING_SENT);
   await expect(callback.getByText(QUESTION)).toBeHidden();
   await expect(callMe).toBeEnabled();
   await page.waitForTimeout(QUIET_MS);
@@ -93,7 +94,7 @@ test("a No after a Yes clears the notice", async ({ page }) => {
   await expect(callMe).toBeEnabled();
   await callMe.click();
   await callback.getByRole("button", { name: "No" }).click();
-  await expect(callback.getByRole("status")).toHaveText(NOTHING_SENT);
+  await expect(result(callback)).toHaveText(NOTHING_SENT);
   await expect(callback.getByText(/^Notification from the server:/)).toHaveCount(0);
 });
 
@@ -102,7 +103,7 @@ test("a double click sends one request", async ({ page }) => {
   const callback = panel(page, TITLE);
   await callback.getByRole("button", { name: "Call me" }).dblclick();
   await callback.getByRole("button", { name: "No" }).click();
-  await expect(callback.getByRole("status")).toHaveText(NOTHING_SENT);
+  await expect(result(callback)).toHaveText(NOTHING_SENT);
   await expect(frames(callback).filter({ hasText: /^sent CALL #\d+ callback\/request/ })).toHaveCount(1);
   await expect(frames(callback).filter({ hasText: /^received CALL #\d+ callback\/confirm/ })).toHaveCount(1);
 });
@@ -117,7 +118,7 @@ test("closes the question and sends nothing when the answer does not come before
   await message.focus();
   await expect(callback.getByText(QUESTION)).toBeHidden({ timeout: TIMEOUT_MS });
   await expect(message).toBeFocused();
-  await expect(callback.getByRole("status")).toHaveText(NOTHING_SENT);
+  await expect(result(callback)).toHaveText(NOTHING_SENT);
   await expect(frames(callback).filter({ hasText: /^received CANCEL #\d+/ })).toHaveCount(1);
   await expect(frames(callback).filter({ hasText: /^received NOTIFY #\d+ callback\/notice/ })).toHaveCount(0);
 });
@@ -130,7 +131,7 @@ test("answers a second request after the first", async ({ page }) => {
     await callMe.click();
     await callback.getByRole("button", { name: "Yes" }).click();
     await expect(frames(callback).filter({ hasText: /^received NOTIFY #\d+ callback\/notice/ })).toHaveCount(count);
-    await expect(callback.getByRole("status")).toHaveText(SENT);
+    await expect(result(callback)).toHaveText(SENT);
     await expect(callMe).toBeEnabled();
   }
   await expect(callback.getByText(NOTICE)).toBeVisible();
