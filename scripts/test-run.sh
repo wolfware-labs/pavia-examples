@@ -253,6 +253,10 @@ const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
 if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 const failure = process.env.FAIL_STEP;
+if (role === "preview" && failure === "preview-exit") {
+  console.error("Port is already in use");
+  process.exit(1);
+}
 if (role === "preview" && failure === "slow-stop") {
   process.once("SIGTERM", () => {
     fs.writeFileSync(dir + "/preview-stopping", "");
@@ -370,6 +374,7 @@ done <<'CASES'
 cargo|cargo build failure|run.sh: cargo build failed|stub cargo progress
 install|pnpm install failure|run.sh: pnpm install failed|stub pnpm install
 vite|vite build failure|run.sh: vite build failed|stub vite build
+preview-exit|preview-exit prints the log and stops|run.sh: vite preview stopped before it answered|Port is already in use
 server-exit|server-exit prints the log and stops|run.sh: the server stopped before it listened|stub server exited early
 server-timeout|server-timeout prints the log and stops|run.sh: the server did not listen within 30 s|stub server awaiting readiness
 preview-timeout|preview-timeout prints the log and stops|run.sh: vite preview did not answer within 30 s|stub preview pending HTTP
