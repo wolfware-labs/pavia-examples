@@ -132,7 +132,7 @@ case $tool in
   rustc) echo "${RUSTC_VERSION-rustc 1.96.0 (abc 2026-05-28)}" ;;
   cargo)
     if [[ $1 == --version ]]; then echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}"; exit; fi
-    [[ $PWD == "$FIXTURE/demo/server" && $# == 2 && $2 == --locked ]] || exit 2
+    [[ . -ef "$FIXTURE/demo/server" && $# == 2 && $2 == --locked ]] || exit 2
     case $1 in
       build) echo 'stub cargo progress' >&2; [[ ${FAIL_STEP:-} != cargo ]] ;;
       run) exec "$REAL_NODE" "$STUB_DIR/serve.cjs" server ;;
@@ -153,7 +153,7 @@ case $tool in
       [[ $1 == --yes && $2 == pnpm@12.24.0 ]] || exit 2
       shift 2
     fi
-    [[ $PWD == "$FIXTURE/demo/web" ]] || exit 2
+    [[ . -ef "$FIXTURE/demo/web" ]] || exit 2
     case "$1 ${2:-} ${3:-}" in
       'install --frozen-lockfile ')
         echo 'stub pnpm install'
