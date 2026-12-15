@@ -1,0 +1,11 @@
+[workspace]
+resolver = "3"
+members = ["demo/server"]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.96"
+
+[workspace.dependencies]
+pavia-server = "=0.1.1"
+pavia-codegen = "=0.1.1"

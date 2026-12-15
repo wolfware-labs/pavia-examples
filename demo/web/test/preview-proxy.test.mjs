@@ -32,8 +32,9 @@ describe("vite preview /rt upgrades", () => {
     const web = fileURLToPath(new URL("../", import.meta.url));
     const env = { ...process.env, NO_COLOR: "1", PAVIA_DEMO_SERVER: `ws://${host}:${backend.address().port}` };
     delete env.FORCE_COLOR;
+    const vite = fileURLToPath(new URL("bin/vite.js", import.meta.resolve("vite/package.json")));
     preview = spawn(process.execPath, [
-      "node_modules/vite/bin/vite.js", "preview", "--host", host, "--port", "0", "--strictPort", "--outDir", outDir,
+      vite, "preview", "--host", host, "--port", "0", "--strictPort", "--outDir", outDir,
     ], {
       cwd: web,
       env,

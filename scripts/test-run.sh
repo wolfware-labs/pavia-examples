@@ -118,8 +118,8 @@ occupied_port 65535 65535 "highest valid port"
 fixture=$work/project
 mkdir -p "$fixture/demo/server" "$fixture/demo/web"
 cp "$root/run.sh" "$fixture/run.sh"
-cp "$root/demo/server/Cargo.toml" "$fixture/demo/server/Cargo.toml"
-cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+cp "$root/Cargo.toml" "$fixture/Cargo.toml"
+cp "$root/package.json" "$fixture/package.json"
 export REAL_NODE
 REAL_NODE=$(command -v node)
 export TOOL_LOG=$work/tools.log
@@ -214,6 +214,9 @@ check "missing Linux linker" 1 build-essential
 ln -s "$work/tool-stub" "$bin/cc"
 TEST_OS=Darwin LINKER_EXIT=1 check "missing macOS developer tools" 1 'xcode-select --install'
 TEST_OS=Darwin check "macOS developer tools present" 0
+sed 's/^rust-version = .*/rust-version = "invalid"/' "$root/Cargo.toml" > "$fixture/Cargo.toml"
+check "invalid workspace rust-version" 1 "Cargo.toml has an invalid rust-version"
+cp "$root/Cargo.toml" "$fixture/Cargo.toml"
 for field in node packageManager; do
   "$REAL_NODE" -e '
     const fs = require("node:fs");
@@ -221,9 +224,9 @@ for field in node packageManager; do
     const pkg = JSON.parse(fs.readFileSync(file));
     if (field === "node") pkg.engines.node = "^24"; else pkg.packageManager = "pnpm@latest";
     fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
-  ' "$fixture/demo/web/package.json" "$field"
-  check "invalid $field in manifest" 1 'demo/web/package.json' "$field"
-  cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+  ' "$fixture/package.json" "$field"
+  check "invalid $field in manifest" 1 'package.json' "$field"
+  cp "$root/package.json" "$fixture/package.json"
 done
 
 fallback='using pnpm 12.24.0 through npx (downloaded on the first run)'

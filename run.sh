@@ -46,8 +46,8 @@ if [[ $check_only == false ]]; then
   requested_port=$((10#$requested_port))
 fi
 
-rust_floor=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/demo/server/Cargo.toml")
-[[ $rust_floor =~ ^([0-9]{1,5})\.([0-9]{1,5})$ ]] || fail "demo/server/Cargo.toml has an invalid rust-version: $rust_floor"
+rust_floor=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/Cargo.toml")
+[[ $rust_floor =~ ^([0-9]{1,5})\.([0-9]{1,5})$ ]] || fail "Cargo.toml has an invalid rust-version: $rust_floor"
 rust_major=$((10#${BASH_REMATCH[1]}))
 rust_minor=$((10#${BASH_REMATCH[2]}))
 installed_node_major=-1
@@ -55,16 +55,16 @@ if node_version=$(node --version 2>/dev/null) && [[ $node_version =~ ^v([0-9]{1,
   installed_node_major=$((10#${BASH_REMATCH[1]}))
 fi
 if (( installed_node_major >= 0 )); then
-  node_floor=$(cd "$package" && node -p '(require("./package.json").engines || {}).node') || fail "cannot read demo/web/package.json engines.node"
-  manager=$(cd "$package" && node -p 'require("./package.json").packageManager') || fail "cannot read demo/web/package.json packageManager"
+  node_floor=$(cd "$root" && node -p '(require("./package.json").engines || {}).node') || fail "cannot read package.json engines.node"
+  manager=$(cd "$root" && node -p 'require("./package.json").packageManager') || fail "cannot read package.json packageManager"
 else
-  node_floor=$(sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
-  manager=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
+  node_floor=$(sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json")
+  manager=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json")
 fi
 node_range='^>=([0-9]{1,5})$'
-[[ $node_floor =~ $node_range ]] || fail "demo/web/package.json has an invalid engines.node: $node_floor"
+[[ $node_floor =~ $node_range ]] || fail "package.json has an invalid engines.node: $node_floor"
 node_major=$((10#${BASH_REMATCH[1]}))
-[[ $manager =~ ^pnpm@([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]] || fail "demo/web/package.json has an invalid packageManager: $manager"
+[[ $manager =~ ^pnpm@([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]] || fail "package.json has an invalid packageManager: $manager"
 pnpm_major=${BASH_REMATCH[1]}
 
 problems=0

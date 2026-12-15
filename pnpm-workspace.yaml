@@ -1,3 +1,5 @@
+packages:
+  - demo/web
 allowBuilds: {}
 strictDepBuilds: true
 dangerouslyAllowAllBuilds: false

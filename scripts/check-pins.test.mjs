@@ -4,13 +4,17 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
-import { fileURLToPath } from "node:url";
+import process from "node:process";
+import { fileURLToPath, URL } from "node:url";
 
 const checker = fileURLToPath(new URL("./check-pins.mjs", import.meta.url));
-const manifest = "demo/server/Cargo.toml";
-const cargoLock = "demo/server/Cargo.lock";
-const pkg = "demo/web/package.json";
-const pnpmLock = "demo/web/pnpm-lock.yaml";
+const manifest = "Cargo.toml";
+const server = "demo/server/Cargo.toml";
+const web = "demo/web";
+const workspace = "pnpm-workspace.yaml";
+const cargoLock = "Cargo.lock";
+const pkg = join(web, "package.json");
+const pnpmLock = "pnpm-lock.yaml";
 const registry = 'source = "registry+https://github.com/rust-lang/crates.io-index"';
 const badClientLock = `${pnpmLock}: @pavia/client must resolve to its exact npm registry release`;
 const checksum = 'checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
@@ -24,16 +28,24 @@ ${checksum}`;
 }
 
 const files = {
-  [manifest]: `[package]
+  [manifest]: `[workspace]
+members = ["demo/server"]
+
+[workspace.dependencies]
+pavia-server = "=0.1.1"
+pavia-codegen = "=0.1.1"
+`,
+  [server]: `[package]
 name = "pavia-demo-server"
 version = "0.1.0"
 
 [dependencies]
-pavia-server = "=0.1.1"
+pavia-server.workspace = true
 
 [dev-dependencies]
-pavia-codegen = "=0.1.1"
+pavia-codegen.workspace = true
 `,
+  [workspace]: "packages:\n  - demo/web\n",
   [pkg]: JSON.stringify({ dependencies: { "@pavia/client": "0.1.1" } }),
   [cargoLock]: `version = 4
 
@@ -58,7 +70,8 @@ importers:
 ---
 lockfileVersion: '9.0'
 importers:
-  .:
+  .: {}
+  demo/web:
     dependencies:
       '@pavia/client':
         specifier: 0.1.1
@@ -82,8 +95,8 @@ function fixture(t, { installed = true } = {}) {
   mkdirSync(dirname(script));
   copyFileSync(checker, script);
   if (installed) {
-    const modules = fileURLToPath(new URL("../demo/web/node_modules", import.meta.url));
-    symlinkSync(modules, join(root, "demo/web/node_modules"), "dir");
+    const modules = fileURLToPath(new URL("../node_modules", import.meta.url));
+    symlinkSync(modules, join(root, "node_modules"), "dir");
   }
   return {
     replace(file, original, replacement) {
@@ -91,6 +104,10 @@ function fixture(t, { installed = true } = {}) {
       const before = readFileSync(path, "utf8");
       assert.ok(before.includes(original));
       writeFileSync(path, before.replace(original, replacement));
+    },
+    write(file, contents) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      writeFileSync(join(root, file), contents);
     },
     remove(file) {
       rmSync(join(root, file));
@@ -105,15 +122,15 @@ function fixture(t, { installed = true } = {}) {
 
 test("accepts exact registry pins and the local root identified by its manifest", (t) => {
   const tree = fixture(t);
-  tree.replace(manifest, "pavia-demo-server", "pavia-example");
+  tree.replace(server, "pavia-demo-server", "pavia-example");
   tree.replace(cargoLock, "pavia-demo-server", "pavia-example");
   assert.deepEqual(tree.run(), { status: 0, errors: [] });
 });
 
 for (const [name, file, old, replacement, diagnostic] of [
-  ["Cargo range", manifest, '"=0.1.1"', '"^0.1.1"', /Cargo\.toml:6.*pavia-server/],
-  ["local Cargo table", manifest, '"=0.1.1"', '{ path = "../pavia-server" }', /Cargo\.toml:6.*pavia-server/],
-  ["patch table", manifest, "[dependencies]", "[patch.crates-io]\n\n[dependencies]", /Cargo\.toml:5.*patch/],
+  ["Cargo range", manifest, '"=0.1.1"', '"^0.1.1"', /Cargo\.toml:5.*pavia-server/],
+  ["local Cargo table", manifest, '"=0.1.1"', '{ path = "../pavia-server" }', /Cargo\.toml:5.*pavia-server/],
+  ["patch table", manifest, "[workspace.dependencies]", "[patch.crates-io]\n\n[workspace.dependencies]", /Cargo\.toml:4.*patch/],
   ["missing codegen", manifest, 'pavia-codegen = "=0.1.1"', "", /Cargo\.toml.*pavia-codegen/],
   ["codegen version mismatch", manifest, 'pavia-codegen = "=0.1.1"', 'pavia-codegen = "=0.2.0"', /pavia-codegen.*0\.2\.0/],
   ["client version mismatch", pkg, "0.1.1", "0.2.0", /@pavia\/client.*0\.2\.0/],
@@ -124,11 +141,11 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["transitive crate at another release", cargoLock, lockedCrate("pavia-proto"),
     lockedCrate("pavia-proto").replace('version = "0.1.1"', 'version = "0.1.2"'),
     `${cargoLock}: pavia-proto 0.1.2 must resolve to the pinned crates.io release`],
-  ["missing root name", manifest, 'name = "pavia-demo-server"', "", `${manifest}: missing package.name`],
+  ["missing member name", server, 'name = "pavia-demo-server"', "", `${server}: missing package.name`],
   ["missing locked codegen", cargoLock, 'name = "pavia-codegen"', 'name = "other"', `${cargoLock}: missing pavia-codegen package`],
   ["unnamed lock entry", cargoLock, 'name = "pavia-server"', "", `${cargoLock}: package entry is missing its name`],
   ["missing lock entries", cargoLock, files[cargoLock], "version = 4", `${cargoLock}: expected [[package]] entries`],
-  ["missing root importer", pnpmLock, "    dependencies:", "    unused:", `${pnpmLock}: expected one root importer with @pavia/client`],
+  ["missing root importer", pnpmLock, "    dependencies:", "    unused:", `${pnpmLock}: missing demo/web importer dependencies`],
   ["foreign registry tarball", pnpmLock, "integrity: sha512-YWJj", "integrity: sha512-YWJj, tarball: https://example.org/client.tgz", /pnpm-lock\.yaml.*@pavia\/client/],
   ["non-HTTPS tarball", pnpmLock, "integrity: sha512-YWJj",
     "integrity: sha512-YWJj, tarball: blob:https://registry.npmjs.org/client.tgz", /pnpm-lock\.yaml.*@pavia\/client/],
@@ -139,7 +156,7 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["wrong importer specifier", pnpmLock, "specifier: 0.1.1", "specifier: ^0.1.1", badClientLock],
   ["missing imported client", pnpmLock, "'@pavia/client':", "'unrelated':", badClientLock],
   ["invalid lock YAML", pnpmLock, "packages:", "packages: }", /pnpm-lock\.yaml:/],
-  ["invalid manifest TOML", manifest, "[package]", "]", /Cargo\.toml:/],
+  ["invalid manifest TOML", manifest, "[workspace]", "]", /Cargo\.toml:/],
   ["linked importer", pnpmLock, "version: 0.1.1", "version: link:../client", /pnpm-lock\.yaml.*@pavia\/client/],
 ]) {
   test(`rejects ${name}`, (t) => {
@@ -189,7 +206,7 @@ test("checks the client lock against the crate pin without package.json", (t) =>
   assert.deepEqual(tree.run(), { status: 1, errors: [`${pkg}: missing file`, badClientLock] });
 });
 
-test("reports only the two local dependency sources when all four files exist", (t) => {
+test("reports only the two local dependency sources when the manifests and locks exist", (t) => {
   const tree = fixture(t);
   tree.replace(cargoLock, registry, "");
   tree.replace(pnpmLock, "'@pavia/client@0.1.1':\n    resolution: {integrity: sha512-YWJj}",
@@ -203,10 +220,48 @@ test("reports only the two local dependency sources when all four files exist", 
 
 test("explains how to install the parsers in one line", (t) => {
   const tree = fixture(t, { installed: false });
-  assert.deepEqual(tree.run(), { status: 1, errors: ["check-pins: run pnpm install in demo/web first"] });
+  assert.deepEqual(tree.run(), { status: 1, errors: ["check-pins: run pnpm install in the repository root first"] });
 });
 
 test("checks the same files when started outside the repository", (t) => {
   const tree = fixture(t);
   assert.deepEqual(tree.run(tmpdir()), { status: 0, errors: [] });
 });
+
+test("refuses a member that pins Pavia directly", (t) => {
+  const tree = fixture(t);
+  tree.replace(server, "pavia-server.workspace = true", 'pavia-server = "=0.1.1"');
+  assert.match(tree.run().errors.join("\n"), /demo\/server\/Cargo\.toml.*pavia-server.*workspace/);
+});
+
+test("checks every listed Cargo member", (t) => {
+  const tree = fixture(t);
+  tree.replace(manifest, '"demo/server"', '"demo/server", "lab/server"');
+  assert.deepEqual(tree.run(), { status: 1, errors: ["lab/server/Cargo.toml: missing file"] });
+});
+
+test("checks every listed web package", (t) => {
+  const tree = fixture(t);
+  tree.replace(workspace, "demo/web", "demo/web\n  - lab/web");
+  assert.deepEqual(tree.run(), { status: 1, errors: ["lab/web/package.json: missing file"] });
+  tree.write("lab/web/package.json", JSON.stringify({ dependencies: { "@pavia/client": "0.2.0" } }));
+  assert.match(tree.run().errors.join("\n"), /lab\/web\/package\.json.*0\.2\.0/);
+});
+
+test("requires a locked client for each app", (t) => {
+  const tree = fixture(t);
+  tree.replace(workspace, "demo/web", "demo/web\n  - lab/web");
+  tree.write("lab/web/package.json", files[pkg]);
+  assert.deepEqual(tree.run(), { status: 1, errors: [`${pnpmLock}: missing lab/web importer dependencies`] });
+});
+
+for (const [label, entry, section] of [
+  ["local Pavia override", 'pavia-server = { path = "../pavia-server" }', "[dependencies]"],
+  ["target-specific Pavia override", 'pavia-server = "=0.1.1"', "[target.'cfg(unix)'.dependencies]"],
+]) {
+  test(`refuses a ${label} in a member`, (t) => {
+    const tree = fixture(t);
+    tree.replace(server, "[dependencies]\npavia-server.workspace = true", `${section}\n${entry}`);
+    assert.match(tree.run().errors.join("\n"), /demo\/server\/Cargo\.toml.*pavia-server.*workspace/);
+  });
+}

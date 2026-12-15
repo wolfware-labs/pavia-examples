@@ -71,7 +71,7 @@ The demo passes a wrapped `WebSocket` to `connect` so it can display the frames 
 
 The demo pins all three Pavia packages to **0.1.1**. Cargo takes `pavia-server` and the test dependency `pavia-codegen` from crates.io. The web package takes `@pavia/client` from npm.
 
-To upgrade, choose the same released version for all three. Change both exact requirements in `demo/server/Cargo.toml` and the client version in `demo/web/package.json`. From the repository root, update the lockfiles and regenerate the manifest and TypeScript module.
+To upgrade, choose the same released version for all three. Change both exact requirements in the root `Cargo.toml` and the client version in the demo web package manifest. From the repository root, update the lockfiles and regenerate the manifest and TypeScript module.
 
 ```sh
 (cd demo/server && cargo update -p pavia-server -p pavia-codegen)
