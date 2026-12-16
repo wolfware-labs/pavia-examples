@@ -22,7 +22,10 @@ export interface TappedFrame {
   readonly stream: number | undefined;
   /** The frame type's name, its number when it is not registered, or `undecodable`. */
   readonly type: string;
-  /** The payload length in bytes, or the whole message's length when it did not split. */
+  /**
+   * The payload length in bytes, or the whole message's length when it did not split.
+   * A message that is neither text nor binary counts as 0 bytes.
+   */
   readonly bytes: number;
   /** The method a CALL or NOTIFY names. */
   readonly method?: string | undefined;
@@ -137,5 +140,6 @@ function methodOf(frame: WsFrame["frame"]): string | undefined {
 function lengthOf(data: unknown): number {
   if (typeof data === "string") return new TextEncoder().encode(data).byteLength;
   if (data instanceof ArrayBuffer || ArrayBuffer.isView(data)) return data.byteLength;
+  if (data instanceof Blob) return data.size;
   return 0;
 }

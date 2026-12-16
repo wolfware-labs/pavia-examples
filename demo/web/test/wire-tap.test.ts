@@ -186,7 +186,8 @@ describe("tappedWebSocket", () => {
   it.each([
     { kind: "ArrayBuffer", data: Uint8Array.from([0, 1, 2]).buffer, bytes: 3 },
     { kind: "offset view", data: new Uint8Array(new ArrayBuffer(8), 2, 3), bytes: 3 },
-    { kind: "Blob", data: new Blob(["abc"]), bytes: 0 },
+    { kind: "Blob", data: new Blob(["abc"]), bytes: 3 },
+    { kind: "value with no size", data: {}, bytes: 0 },
   ])("reports the byte count for an undecodable $kind", ({ data, bytes }) => {
     const { socket, seen } = tapped();
     socket.deliver(data);
