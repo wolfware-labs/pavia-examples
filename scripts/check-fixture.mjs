@@ -40,6 +40,10 @@ export function checkFixture(t, checker, helpers, files, { installed = true } = 
       mkdirSync(dirname(join(root, file)), { recursive: true });
       writeFileSync(join(root, file), contents);
     },
+    link(target, file) {
+      mkdirSync(dirname(join(root, file)), { recursive: true });
+      symlinkSync(target, join(root, file), "dir");
+    },
     remove(file) {
       rmSync(join(root, file));
     },
