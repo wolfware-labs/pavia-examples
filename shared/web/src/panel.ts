@@ -43,7 +43,8 @@ export function showResult(section: HTMLElement, text: string): void {
  * Opens the panel's own connection to the server on the page's origin, logs every frame it sends and
  * receives in the panel's list, and enables the panel's controls. It resolves to `undefined` when the
  * server cannot be reached, and the panel then says the session ended. Its controls are disabled again
- * when the session ends later. `observe` hears each frame too, after the log.
+ * when the session ends later. `tap.caption` supplies the text shown under each logged frame.
+ * The panel calls `tap.observe` with the frame after its line and optional caption appear.
  */
 export async function openPanel(
   section: HTMLElement,
