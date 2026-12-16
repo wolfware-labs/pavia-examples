@@ -138,3 +138,13 @@ jobs:
         with:
           persist-credentials: false
       - run: pipx run --spec "$ZIZMOR" zizmor --offline --strict-collection --collect=all --format=github .
+
+  ci:
+    if: always()
+    needs: [server, web, e2e, scripts, workflow-audit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: jq -e 'length > 0 and all(. == "success")' <<< "$RESULTS"

@@ -8,9 +8,32 @@ import { loadParser } from "./parser.mjs";
 const { parse } = loadParser("yaml");
 const root = join(import.meta.dirname, "..");
 const errors = [];
+
+function checkAggregate(jobs) {
+  const ci = jobs?.ci;
+  if (!ci) {
+    errors.push("ci: missing aggregate job");
+    return;
+  }
+  if (ci.if !== "always()") errors.push("ci: if must be always()");
+  if (!Array.isArray(ci.needs)) {
+    errors.push("ci: needs must be a list");
+    return;
+  }
+  const jobsToRun = new Set(Object.keys(jobs).filter(id => id !== "ci"));
+  for (const id of jobsToRun) {
+    if (!ci.needs.includes(id)) errors.push(`ci: needs is missing ${id}`);
+  }
+  for (const id of ci.needs) {
+    if (id === "ci") errors.push("ci: needs must not name ci");
+    else if (!jobsToRun.has(id)) errors.push(`ci: needs names no such job ${id}`);
+  }
+}
+
 try {
   const apps = new Set(listApps(root));
   const workflow = parse(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8"));
+  checkAggregate(workflow.jobs);
   const rows = workflow.jobs?.e2e?.strategy?.matrix?.include;
   if (!Array.isArray(rows)) throw new Error("expected an e2e matrix include list");
   const seen = new Set();
