@@ -26,9 +26,15 @@ function failure(error: StatusError): string {
   if (error.code === StatusCode.DEADLINE_EXCEEDED) {
     return `Deadline passed after ${DEADLINE_MS} ms (enforced by this page)`;
   }
-  if (error instanceof LabWaitError || error instanceof LabCountError || error instanceof LabSumError || error instanceof LabEchoError) {
+  if (
+    error instanceof LabWaitError ||
+    error instanceof LabCountError ||
+    error instanceof LabSumError ||
+    error instanceof LabEchoError
+  ) {
     if (error.code === StatusCode.FAILED_PRECONDITION && error.detail !== undefined) {
-      return `The server ended the call with FAILED_PRECONDITION after ${itemCount(error.detail.items)} (typed detail EndedOnRequest)`;
+      const count = itemCount(error.detail.items);
+      return `The server ended the call with FAILED_PRECONDITION after ${count} (typed detail EndedOnRequest)`;
     }
   }
   return error.message;
@@ -72,7 +78,10 @@ export async function mountLab(section: HTMLElement): Promise<void> {
         call.items = items;
         controls();
         showResult(section, "Send an item to start at 1, then finish sending when ready.");
-        if (shape === "client-stream") return `The server answered: the sum is ${await lab.sum(fail.checked, items, options)}`;
+        if (shape === "client-stream") {
+          const sum = await lab.sum(fail.checked, items, options);
+          return `The server answered: the sum is ${sum}`;
+        }
         let received = 0;
         for await (const item of lab.echo(fail.checked, items, options)) {
           received++;

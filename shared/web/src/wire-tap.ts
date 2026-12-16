@@ -12,7 +12,9 @@ import {
 const MAX_FRAME_CEILING = 2 ** 31;
 
 const FRAME_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(FrameType).map(([name, type]) => [type, name]));
-const STATUS_NAMES: ReadonlyMap<bigint, string> = new Map(Object.entries(StatusCode).map(([name, code]) => [BigInt(code), name]));
+const STATUS_NAMES: ReadonlyMap<bigint, string> = new Map(
+  Object.entries(StatusCode).map(([name, code]) => [BigInt(code), name]),
+);
 
 /** One frame that crossed the socket, as the page shows it in a log. */
 export interface TappedFrame {
