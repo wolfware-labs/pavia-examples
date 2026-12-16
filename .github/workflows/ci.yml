@@ -127,6 +127,8 @@ jobs:
       - run: node scripts/check-pins.mjs
       - run: node --test scripts/check-workflow.test.mjs
       - run: node scripts/check-workflow.mjs
+      - run: node --test scripts/check-proxy.test.mjs
+      - run: node scripts/check-proxy.mjs
 
   workflow-audit:
     runs-on: ubuntu-latest
