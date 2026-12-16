@@ -103,8 +103,18 @@ function clientEntries(pkg) {
     .map(section => pkg[section][client]);
 }
 
+function clientCatalog(text) {
+  const doc = parseYaml(text);
+  const where = location(workspace, text, /^\s*["']?@pavia\/client["']?\s*:/);
+  pin(client, doc.catalog?.[client], "", where);
+  if (Object.values(doc.catalogs ?? {}).some(entries => Object.hasOwn(entries ?? {}, client))) {
+    errors.push(`${workspace}: ${client} belongs only in the default catalog`);
+  }
+  return workspacePackages(doc.packages);
+}
+
 const clientImporters = new Set();
-const webPackages = inspect(workspace, text => workspacePackages(parseYaml(text).packages)) ?? [];
+const webPackages = inspect(workspace, clientCatalog) ?? [];
 try {
   for (const app of listApps(root)) {
     if (members.length && !members.includes(`${app}/server`)) errors.push(`${manifest}: missing workspace member ${app}/server`);
@@ -154,7 +164,9 @@ for (const member of [".", ...webPackages]) {
     if (!entries.length && member === ".") return;
     const where = location(file, text, /"@pavia\/client"\s*:/);
     if (!entries.length) errors.push(`${where}: missing ${client} dependency`);
-    for (const version of entries) pin(client, version, "", where);
+    for (const version of entries) {
+      if (version !== "catalog:") errors.push(`${where}: ${client} must use "catalog:", found ${JSON.stringify(version)}`);
+    }
     clientImporters.add(member);
   });
 }
@@ -196,7 +208,11 @@ inspect(pnpmLock, (text) => {
   if (applications.length !== 1) throw new Error("expected one application lock document");
   const lock = applications[0];
   const entries = Object.entries(lock.packages ?? {}).filter(([id]) => id.startsWith(`${client}@`));
-  const registryPackage = entries.length === 1 && registryResolution(entries[0][1]?.resolution);
+  const selected = lock.catalogs?.default?.[client];
+  const version = baseline?.[1] ?? selected?.version;
+  let valid = versionPattern.test(version) && selected?.specifier === version && selected.version === version &&
+    entries.length === 1 && entries[0][0] === `${client}@${version}` && registryResolution(entries[0][1]?.resolution);
+  let local = entries.some(([id]) => id.startsWith(`${client}@file:`));
   for (const member of new Set([...clientImporters, ...Object.keys(lock.importers)])) {
     const importer = lock.importers[member];
     const dependencies = clientEntries(importer);
@@ -205,14 +221,12 @@ inspect(pnpmLock, (text) => {
       errors.push(`${pnpmLock}: missing ${member} importer dependencies`);
       continue;
     }
-    const version = pinned(client) ?? dependencies[0]?.version;
-    if (!registryPackage || !versionPattern.test(version) || entries[0][0] !== `${client}@${version}` ||
-        !dependencies.length || dependencies.some(dep => dep?.specifier !== version || dep?.version !== version)) {
-      const local = entries.some(([id]) => id.startsWith(`${client}@file:`)) ||
-        dependencies.some(dep => dep?.version?.startsWith?.("file:"));
-      const detail = local ? " (found a file: dependency)" : "";
-      errors.push(`${pnpmLock}: ${client} must resolve to its exact npm registry release${detail}`);
-    }
+    valid &&= dependencies.length > 0 && dependencies.every(dep => dep?.specifier === "catalog:" && dep.version === version);
+    local ||= dependencies.some(dep => dep?.version?.startsWith?.("file:"));
+  }
+  if (!valid) {
+    const detail = local ? " (found a file: dependency)" : "";
+    errors.push(`${pnpmLock}: ${client} must resolve to its exact npm registry release${detail}`);
   }
 });
 

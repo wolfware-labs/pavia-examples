@@ -17,6 +17,6 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@pavia/client": "0.1.1"
+    "@pavia/client": "catalog:"
   }
 }

@@ -1,6 +1,8 @@
 packages:
   - demo/web
   - shared/web
+catalog:
+  '@pavia/client': 0.1.1
 allowBuilds: {}
 strictDepBuilds: true
 dangerouslyAllowAllBuilds: false
