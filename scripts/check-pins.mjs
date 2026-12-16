@@ -63,6 +63,11 @@ inspect(pkg, (text) => {
 });
 
 const baseline = pins.entries().next().value;
+
+function pinned(name) {
+  return pins.get(name) ?? baseline?.[1];
+}
+
 for (const [name, version] of pins) {
   if (version !== baseline[1]) {
     errors.push(`${name === client ? pkg : manifest}: ${name} ${version} differs from ${baseline.join(" ")}`);
@@ -78,7 +83,8 @@ inspect(cargoLock, (text) => {
     const direct = pins.has(entry.name) || required.has(entry.name);
     if (!entry.name.startsWith("pavia-") || entry.name === rootName || (!rootName && !direct)) continue;
     required.delete(entry.name);
-    if (entry.source !== registry || (pins.has(entry.name) && entry.version !== pins.get(entry.name))) {
+    const version = pinned(entry.name);
+    if (entry.source !== registry || (version !== undefined && entry.version !== version)) {
       errors.push(`${cargoLock}: ${entry.name} ${entry.version} must resolve to the pinned crates.io release`);
     } else if (typeof entry.checksum !== "string" || !entry.checksum.trim()) {
       errors.push(`${cargoLock}: ${entry.name} ${entry.version} must have a non-empty crates.io checksum`);
@@ -104,7 +110,7 @@ inspect(pnpmLock, (text) => {
   if (applications.length !== 1) throw new Error(`expected one root importer with ${client}`);
   const lock = applications[0];
   const dep = lock.importers["."].dependencies[client];
-  const version = pins.get(client) ?? dep?.version;
+  const version = pinned(client) ?? dep?.version;
   const entries = Object.entries(lock.packages ?? {}).filter(([id]) => id.startsWith(`${client}@`));
   if (!dep || !versionPattern.test(version) || dep.specifier !== version || dep.version !== version ||
       entries.length !== 1 || entries[0][0] !== `${client}@${version}` || !registryResolution(entries[0][1]?.resolution)) {

@@ -121,6 +121,9 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["missing registry source", cargoLock, registry, "", /Cargo\.lock.*pavia-server/],
   ["unregistered transitive crate", cargoLock, lockedCrate("pavia-proto"),
     lockedCrate("pavia-proto").replace(registry, ""), `${cargoLock}: pavia-proto 0.1.1 must resolve to the pinned crates.io release`],
+  ["transitive crate at another release", cargoLock, lockedCrate("pavia-proto"),
+    lockedCrate("pavia-proto").replace('version = "0.1.1"', 'version = "0.1.2"'),
+    `${cargoLock}: pavia-proto 0.1.2 must resolve to the pinned crates.io release`],
   ["missing root name", manifest, 'name = "pavia-demo-server"', "", `${manifest}: missing package.name`],
   ["missing locked codegen", cargoLock, 'name = "pavia-codegen"', 'name = "other"', `${cargoLock}: missing pavia-codegen package`],
   ["unnamed lock entry", cargoLock, 'name = "pavia-server"', "", `${cargoLock}: package entry is missing its name`],
@@ -178,6 +181,13 @@ for (const file of Object.keys(files)) {
     assert.ok(result.errors[0].includes(file));
   });
 }
+
+test("checks the client lock against the crate pin without package.json", (t) => {
+  const tree = fixture(t);
+  tree.remove(pkg);
+  tree.replace(pnpmLock, files[pnpmLock], files[pnpmLock].replaceAll("0.1.1", "0.2.0"));
+  assert.deepEqual(tree.run(), { status: 1, errors: [`${pkg}: missing file`, badClientLock] });
+});
 
 test("reports only the two local dependency sources when all four files exist", (t) => {
   const tree = fixture(t);
