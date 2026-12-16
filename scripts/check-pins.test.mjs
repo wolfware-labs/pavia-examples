@@ -286,8 +286,18 @@ test("rejects a Cargo member manifest missing from the git index", t => {
   assert.deepEqual(tree.run(), { status: 1, errors: [`${server}: missing from the git index`] });
 });
 
+test("rejects a tracked nested pnpm workspace file", t => {
+  const tree = fixture(t);
+  tree.write("lab/pnpm-workspace.yaml", "packages: []\n");
+  tree.track("lab/pnpm-workspace.yaml");
+  assert.deepEqual(tree.run(), {
+    status: 1, errors: ["lab/pnpm-workspace.yaml: only the root may define a workspace"],
+  });
+});
+
 test("ignores untracked nested workspace files", t => {
   const tree = fixture(t);
+  tree.write("lab/pnpm-workspace.yaml", "packages: []\n");
   tree.write("lab/server/Cargo.lock", "");
   tree.write("scratch/Cargo.toml", "[workspace]\n");
   assert.deepEqual(tree.run(), { status: 0, errors: [] });
