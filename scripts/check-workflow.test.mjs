@@ -10,7 +10,7 @@ const files = {
 };
 
 function fixture(t) {
-  return checkFixture(t, "check-matrix.mjs", ["apps.sh", "apps.mjs", "parser.mjs"], files);
+  return checkFixture(t, "check-workflow.mjs", ["apps.sh", "apps.mjs", "parser.mjs"], files);
 }
 
 test("accepts one e2e row per app", t => {

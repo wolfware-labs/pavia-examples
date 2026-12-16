@@ -125,8 +125,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: node --test scripts/check-pins.test.mjs
       - run: node scripts/check-pins.mjs
-      - run: node --test scripts/check-matrix.test.mjs
-      - run: node scripts/check-matrix.mjs
+      - run: node --test scripts/check-workflow.test.mjs
+      - run: node scripts/check-workflow.mjs
 
   workflow-audit:
     runs-on: ubuntu-latest
