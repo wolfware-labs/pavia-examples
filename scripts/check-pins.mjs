@@ -1,32 +1,29 @@
+import { execFileSync } from "node:child_process";
+import { basename, dirname, join } from "node:path";
+import { listApps } from "./apps.mjs";
+import console from "node:console";
+import process from "node:process";
+import { URL } from "node:url";
 import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-
-const requireWeb = createRequire(new URL("../demo/web/package.json", import.meta.url));
-function loadParser(name) {
-  try {
-    return requireWeb(name);
-  } catch (error) {
-    if (error.code !== "MODULE_NOT_FOUND") throw error;
-    console.error("check-pins: run pnpm install in demo/web first");
-    process.exit(1);
-  }
-}
+import { loadParser } from "./parser.mjs";
 
 const { parse: parseToml } = loadParser("smol-toml");
-const { parseAllDocuments } = loadParser("yaml");
-const manifest = "demo/server/Cargo.toml";
-const cargoLock = "demo/server/Cargo.lock";
-const pkg = "demo/web/package.json";
-const pnpmLock = "demo/web/pnpm-lock.yaml";
+const { parse: parseYaml, parseAllDocuments } = loadParser("yaml");
+const manifest = "Cargo.toml";
+const cargoLock = "Cargo.lock";
+const workspace = "pnpm-workspace.yaml";
+const pnpmLock = "pnpm-lock.yaml";
 const registry = "registry+https://github.com/rust-lang/crates.io-index";
 const client = "@pavia/client";
 const versionPattern = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/;
 const pins = new Map();
+let baseline;
 const errors = [];
+const root = join(import.meta.dirname, "..");
 
 function inspect(file, check) {
   try {
-    return check(readFileSync(new URL(`../${file}`, import.meta.url), "utf8"));
+    return check(readFileSync(join(root, file), "utf8"));
   } catch (error) {
     errors.push(`${file}: ${error.code === "ENOENT" ? "missing file" : error.message.split("\n")[0]}`);
   }
@@ -42,46 +39,135 @@ function pin(name, value, prefix, where) {
     errors.push(`${where}: ${name} must be pinned to "${prefix}X.Y.Z"`);
     return;
   }
-  pins.set(name, value.slice(prefix.length));
+  const version = value.slice(prefix.length);
+  baseline ??= [name, version];
+  if (version !== baseline[1]) {
+    errors.push(`${where}: ${name} ${version} differs from ${baseline.join(" ")}`);
+  }
+  pins.set(name, version);
 }
-
-const rootName = inspect(manifest, (text) => {
-  const doc = parseToml(text);
-  if (Object.hasOwn(doc, "patch")) {
-    errors.push(`${location(manifest, text, /^\s*\[\s*["']?patch\b/)}: patch tables override the registry`);
-  }
-  for (const [section, name] of [["dependencies", "pavia-server"], ["dev-dependencies", "pavia-codegen"]]) {
-    const where = location(manifest, text, new RegExp(`^\\s*["']?${name}["']?\\s*=`));
-    pin(name, doc[section]?.[name], "=", where);
-  }
-  if (typeof doc.package?.name !== "string") errors.push(`${manifest}: missing package.name`);
-  return doc.package?.name;
-});
-
-inspect(pkg, (text) => {
-  pin(client, JSON.parse(text)?.dependencies?.[client], "", location(pkg, text, /"@pavia\/client"\s*:/));
-});
-
-const baseline = pins.entries().next().value;
 
 function pinned(name) {
   return pins.get(name) ?? baseline?.[1];
 }
 
-for (const [name, version] of pins) {
-  if (version !== baseline[1]) {
-    errors.push(`${name === client ? pkg : manifest}: ${name} ${version} differs from ${baseline.join(" ")}`);
+function workspacePackages(members) {
+  if (!Array.isArray(members) || !members.length || members.some(member => typeof member !== "string" || !member)) {
+    throw new Error("expected a non-empty workspace member list");
   }
+  return members;
+}
+
+const localCrates = new Set();
+const members = inspect(manifest, (text) => {
+  const doc = parseToml(text);
+  if (Object.hasOwn(doc, "patch")) {
+    errors.push(`${location(manifest, text, /^\s*\[\s*["']?patch\b/)}: patch tables override the registry`);
+  }
+  for (const name of ["pavia-server", "pavia-codegen"]) {
+    const where = location(manifest, text, new RegExp(`^\\s*["']?${name}["']?\\s*=`));
+    pin(name, doc.workspace?.dependencies?.[name], "=", where);
+  }
+  return workspacePackages(doc.workspace?.members);
+}) ?? [];
+
+const memberManifests = new Map();
+for (const member of members) {
+  const file = `${member}/Cargo.toml`;
+  inspect(file, (text) => {
+    const doc = parseToml(text);
+    memberManifests.set(file, doc);
+    if (typeof doc.package?.name === "string") localCrates.add(doc.package.name);
+    else errors.push(`${file}: missing package.name`);
+  });
+}
+
+for (const [file, doc] of memberManifests) {
+  for (const table of [doc, ...Object.values(doc.target ?? {})]) {
+    for (const section of ["dependencies", "dev-dependencies", "build-dependencies"]) {
+      for (const [alias, spec] of Object.entries(table[section] ?? {})) {
+        const name = spec?.package ?? alias;
+        if (name.startsWith("pavia-") && !localCrates.has(name) && spec?.workspace !== true) {
+          errors.push(`${file}: ${name} must inherit its workspace dependency`);
+        }
+      }
+    }
+  }
+}
+
+const dependencySections = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
+
+function clientEntries(pkg) {
+  return dependencySections
+    .filter(section => Object.hasOwn(pkg?.[section] ?? {}, client))
+    .map(section => pkg[section][client]);
+}
+
+const clientImporters = new Set();
+const webPackages = inspect(workspace, text => workspacePackages(parseYaml(text).packages)) ?? [];
+try {
+  for (const app of listApps(root)) {
+    if (members.length && !members.includes(`${app}/server`)) errors.push(`${manifest}: missing workspace member ${app}/server`);
+    if (webPackages.length && !webPackages.includes(`${app}/web`)) errors.push(`${workspace}: missing workspace package ${app}/web`);
+  }
+} catch (error) {
+  errors.push(error.message);
+}
+
+try {
+  const env = { ...process.env };
+  for (const key of ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_NOGLOB_PATHSPECS"]) {
+    delete env[key];
+  }
+  const paths = [cargoLock, pnpmLock, manifest, workspace].map(file => `:(glob)**/${file}`);
+  const listing = execFileSync("git", ["ls-files", "-z", "--", ...paths], {
+    cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  });
+  const tracked = new Set(listing.split("\0").filter(file => file.includes("/")));
+  for (const file of memberManifests.keys()) {
+    if (!tracked.has(file)) errors.push(`${file}: missing from the git index`);
+  }
+  for (const file of tracked) {
+    const name = basename(file);
+    const workspaceError = `${file}: only the root may define a workspace`;
+    if (name === workspace) {
+      errors.push(workspaceError);
+      continue;
+    }
+    if (name !== manifest) {
+      errors.push(`${file}: use the repository root lockfile`);
+      continue;
+    }
+    const member = members.includes(dirname(file));
+    const doc = member ? memberManifests.get(file) : inspect(file, parseToml);
+    if (doc && Object.hasOwn(doc, "workspace")) errors.push(workspaceError);
+  }
+} catch (error) {
+  const detail = error.stderr || error.message;
+  errors.push(`git ls-files: ${detail.split("\n")[0]}`);
+}
+
+for (const member of [".", ...webPackages]) {
+  const file = join(member, "package.json");
+  inspect(file, (text) => {
+    const entries = clientEntries(JSON.parse(text));
+    if (!entries.length && member === ".") return;
+    const where = location(file, text, /"@pavia\/client"\s*:/);
+    if (!entries.length) errors.push(`${where}: missing ${client} dependency`);
+    for (const version of entries) pin(client, version, "", where);
+    clientImporters.add(member);
+  });
 }
 
 inspect(cargoLock, (text) => {
   const packages = parseToml(text).package;
   if (!Array.isArray(packages)) throw new Error("expected [[package]] entries");
   const required = new Set(["pavia-server", "pavia-codegen"]);
+  const knownMembers = members.length > 0 && localCrates.size === members.length;
   for (const entry of packages) {
     if (typeof entry.name !== "string") throw new Error("package entry is missing its name");
     const direct = pins.has(entry.name) || required.has(entry.name);
-    if (!entry.name.startsWith("pavia-") || entry.name === rootName || (!rootName && !direct)) continue;
+    if (!entry.name.startsWith("pavia-") || localCrates.has(entry.name) || (!knownMembers && !direct)) continue;
     required.delete(entry.name);
     const version = pinned(entry.name);
     if (entry.source !== registry || (version !== undefined && entry.version !== version)) {
@@ -106,17 +192,27 @@ inspect(pnpmLock, (text) => {
     if (doc.errors.length) throw doc.errors[0];
     return doc.toJS();
   });
-  const applications = docs.filter((doc) => doc?.importers?.["."]?.dependencies);
-  if (applications.length !== 1) throw new Error(`expected one root importer with ${client}`);
+  const applications = docs.filter(doc => doc?.importers?.["."] && !doc.importers["."].packageManagerDependencies);
+  if (applications.length !== 1) throw new Error("expected one application lock document");
   const lock = applications[0];
-  const dep = lock.importers["."].dependencies[client];
-  const version = pinned(client) ?? dep?.version;
   const entries = Object.entries(lock.packages ?? {}).filter(([id]) => id.startsWith(`${client}@`));
-  if (!dep || !versionPattern.test(version) || dep.specifier !== version || dep.version !== version ||
-      entries.length !== 1 || entries[0][0] !== `${client}@${version}` || !registryResolution(entries[0][1]?.resolution)) {
-    const local = entries.some(([id]) => id.startsWith(`${client}@file:`)) || dep?.version?.startsWith?.("file:");
-    const detail = local ? " (found a file: dependency)" : "";
-    errors.push(`${pnpmLock}: ${client} must resolve to its exact npm registry release${detail}`);
+  const registryPackage = entries.length === 1 && registryResolution(entries[0][1]?.resolution);
+  for (const member of new Set([...clientImporters, ...Object.keys(lock.importers)])) {
+    const importer = lock.importers[member];
+    const dependencies = clientEntries(importer);
+    if (!dependencies.length && !clientImporters.has(member)) continue;
+    if (!dependencySections.some(section => importer?.[section])) {
+      errors.push(`${pnpmLock}: missing ${member} importer dependencies`);
+      continue;
+    }
+    const version = pinned(client) ?? dependencies[0]?.version;
+    if (!registryPackage || !versionPattern.test(version) || entries[0][0] !== `${client}@${version}` ||
+        !dependencies.length || dependencies.some(dep => dep?.specifier !== version || dep?.version !== version)) {
+      const local = entries.some(([id]) => id.startsWith(`${client}@file:`)) ||
+        dependencies.some(dep => dep?.version?.startsWith?.("file:"));
+      const detail = local ? " (found a file: dependency)" : "";
+      errors.push(`${pnpmLock}: ${client} must resolve to its exact npm registry release${detail}`);
+    }
   }
 });
 

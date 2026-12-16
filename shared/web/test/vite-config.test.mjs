@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { refuseForeignOrigin } from "../vite.config.mjs";
+import { refuseForeignOrigin } from "examples-page/testing/vite-config";
 
 describe("the /rt proxy", () => {
   it.each(["http://127.0.0.1:4173", "http://localhost:4173"])("forwards %s", (origin) => {

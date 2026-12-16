@@ -56,7 +56,7 @@ expect_run() {
   local label=$1 expected=$2 needle=$3 code=0
   shift 3
   : > "$CARGO_LOG"
-  PATH=$bin "$BASH" "$root/run.sh" "$@" > "$work/output" 2>&1 || code=$?
+  PATH=$bin "$BASH" "${test_launcher:-$root/run.sh}" "$@" > "$work/output" 2>&1 || code=$?
   if [[ $code -ne $expected ]] || ! grep -Fq -- "$needle" "$work/output"; then
     cat "$work/output" >&2
     fail "$label expected exit $expected and [$needle], got $code"
@@ -69,10 +69,20 @@ expect_run() {
   passed "$label"
 }
 
-expect_run "short help" 0 'Usage:' -h
+exact_output='Usage: ./run.sh [<app>] [--check | -h | --help]
+
+Start the named app (default: demo). Use --check to check prerequisites.
+Set PAVIA_PORT to the page port (default 4173), or 0 for a free port.' expect_run "short help" 0 'Usage:' -h
 expect_run "long help" 0 'Usage:' --help
 expect_run "unknown argument" 2 'Usage:' --unknown
 expect_run "extra argument" 2 'Usage:' --help extra
+expect_run "help for the demo" 0 'Usage:' demo -h
+expect_run "help before the demo" 0 'Usage:' --help demo
+for name in LAB lab/ ./lab ../lab '' shared target 'lab demo' $'lab\n' demo1 demo-x; do
+  expect_run "invalid app [$name]" 2 'Usage:' "$name"
+done
+expect_run "two app names" 2 'Usage:' demo demo
+expect_run "duplicate check" 2 'Usage:' --check --check
 rm "$bin/uname"
 printf '%s\n' '#!/usr/bin/env bash' 'echo MINGW64_NT' > "$bin/uname"
 chmod +x "$bin/uname"
@@ -81,7 +91,7 @@ rm "$bin/uname"
 ln -s "$(command -v uname)" "$bin/uname"
 
 for port in '' +1 -1 ' 42' '42 ' 0x10 1.5 65536 000001 12345678901234567890; do
-  PAVIA_DEMO_PORT=$port expect_run "invalid port [$port]" 1 "PAVIA_DEMO_PORT is \"$port\", not a port number from 0 to 65535"
+  PAVIA_PORT=$port expect_run "invalid port [$port]" 1 "PAVIA_PORT is \"$port\", not a port number from 0 to 65535"
 done
 
 occupied_port() {
@@ -105,8 +115,8 @@ occupied_port() {
     sleep 0.05
   done
   port=$(cat "$work/port")
-  local exact_output="run.sh: port $port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
-  PAVIA_DEMO_PORT=${input:-$port} expect_run "$label" 1 "port $port is in use"
+  local exact_output="run.sh: port $port is in use; stop the program that uses it or run PAVIA_PORT=0 ./run.sh"
+  PAVIA_PORT=${input:-$port} expect_run "$label" 1 "port $port is in use"
   kill "$listener" 2>/dev/null || true
   wait "$listener" 2>/dev/null || true
   listener=
@@ -116,10 +126,25 @@ occupied_port 0 '' "occupied loopback port"
 occupied_port 8080 08080 "leading zero denotes a decimal port"
 occupied_port 65535 65535 "highest valid port"
 fixture=$work/project
-mkdir -p "$fixture/demo/server" "$fixture/demo/web"
+mkdir -p "$fixture/partial/server" "$fixture/partial/web"
+for app in demo lab DEMO é; do
+  mkdir -p "$fixture/$app/server" "$fixture/$app/web"
+  touch "$fixture/$app/server/Cargo.toml" "$fixture/$app/web/package.json"
+done
+touch "$fixture/partial/web/package.json"
+mkdir "$fixture/scripts"
+cp "$root/scripts/apps.sh" "$fixture/scripts/"
 cp "$root/run.sh" "$fixture/run.sh"
-cp "$root/demo/server/Cargo.toml" "$fixture/demo/server/Cargo.toml"
-cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+test_locale=C.UTF-8
+if locale -a | grep -Eiq '^en_US\.utf-?8$'; then test_locale=en_US.UTF-8; fi
+for name in demo/ ./demo "../${fixture##*/}/demo" DEMO lab/ ./lab é; do
+  LC_ALL=$test_locale test_launcher=$fixture/run.sh expect_run "refuse existing app spelling [$name]" 2 'Usage:' "$name" -h
+done
+listed=$(cd "$work" && LC_ALL=$test_locale "$BASH" "$fixture/scripts/apps.sh")
+[[ $listed == $'demo\nlab' ]] || fail "unexpected app list [$listed]"
+passed "list sorted apps from another folder"
+cp "$root/Cargo.toml" "$fixture/Cargo.toml"
+cp "$root/package.json" "$fixture/package.json"
 export REAL_NODE
 REAL_NODE=$(command -v node)
 export TOOL_LOG=$work/tools.log
@@ -132,7 +157,7 @@ case $tool in
   rustc) echo "${RUSTC_VERSION-rustc 1.96.0 (abc 2026-05-28)}" ;;
   cargo)
     if [[ $1 == --version ]]; then echo "${CARGO_VERSION-cargo 1.96.0 (abc 2026-05-28)}"; exit; fi
-    [[ . -ef "$FIXTURE/demo/server" && $# == 2 && $2 == --locked ]] || exit 2
+    [[ . -ef "$FIXTURE/${EXPECTED_APP:-demo}/server" && $# == 2 && $2 == --locked ]] || exit 2
     case $1 in
       build) echo 'stub cargo progress' >&2; [[ ${FAIL_STEP:-} != cargo ]] ;;
       run) exec "$REAL_NODE" "$STUB_DIR/serve.cjs" server ;;
@@ -151,7 +176,7 @@ case $tool in
       [[ $1 == --yes && $2 == pnpm@12.24.0 ]] || exit 2
       shift 2
     fi
-    [[ . -ef "$FIXTURE/demo/web" ]] || exit 2
+    [[ . -ef "$FIXTURE/${EXPECTED_APP:-demo}/web" ]] || exit 2
     case "$1 ${2:-} ${3:-}" in
       'install --frozen-lockfile ')
         echo 'stub pnpm install'
@@ -192,7 +217,26 @@ check() {
   passed "$label"
 }
 
+for args in 'lab --check' '--check lab'; do
+  read -r first second <<< "$args"
+  PATH=$bin "$BASH" "$fixture/run.sh" "$first" "$second" > "$work/output" || fail "failed to check $args"
+  grep -Fxq 'run.sh: prerequisites met' "$work/output" || fail "no confirmation for $args"
+  passed "$args"
+done
+for missing in server web; do
+  if [[ $missing == web ]]; then
+    rm "$fixture/partial/web/package.json"
+    touch "$fixture/partial/server/Cargo.toml"
+  fi
+  code=0
+  PATH=$bin "$BASH" "$fixture/run.sh" partial --check > "$work/output" 2>&1 || code=$?
+  if [[ $code != 2 ]] || ! grep -Fq 'Usage:' "$work/output"; then
+    fail "accepted app missing $missing"
+  fi
+  passed "app missing $missing manifest"
+done
 check "all prerequisites present" 0
+[[ $(cat "$work/output") == "run.sh: prerequisites met" ]] || fail "unexpected --check output"
 grep -Fxq 'pnpm --version' "$TOOL_LOG" || fail "check must use the installed pnpm"
 for tool in rustc cargo node; do
   rm "$bin/$tool"
@@ -214,6 +258,9 @@ check "missing Linux linker" 1 build-essential
 ln -s "$work/tool-stub" "$bin/cc"
 TEST_OS=Darwin LINKER_EXIT=1 check "missing macOS developer tools" 1 'xcode-select --install'
 TEST_OS=Darwin check "macOS developer tools present" 0
+sed 's/^rust-version = .*/rust-version = "invalid"/' "$root/Cargo.toml" > "$fixture/Cargo.toml"
+check "invalid workspace rust-version" 1 "Cargo.toml has an invalid rust-version"
+cp "$root/Cargo.toml" "$fixture/Cargo.toml"
 for field in node packageManager; do
   "$REAL_NODE" -e '
     const fs = require("node:fs");
@@ -221,9 +268,9 @@ for field in node packageManager; do
     const pkg = JSON.parse(fs.readFileSync(file));
     if (field === "node") pkg.engines.node = "^24"; else pkg.packageManager = "pnpm@latest";
     fs.writeFileSync(file, JSON.stringify(pkg, null, 2));
-  ' "$fixture/demo/web/package.json" "$field"
-  check "invalid $field in manifest" 1 'demo/web/package.json' "$field"
-  cp "$root/demo/web/package.json" "$fixture/demo/web/package.json"
+  ' "$fixture/package.json" "$field"
+  check "invalid $field in manifest" 1 'package.json' "$field"
+  cp "$root/package.json" "$fixture/package.json"
 done
 
 fallback='using pnpm 12.24.0 through npx (downloaded on the first run)'
@@ -249,7 +296,7 @@ const fs = require("node:fs");
 const http = require("node:http");
 const [role, port] = process.argv.slice(2);
 const dir = process.env.STUB_DIR;
-if (role === "preview" && process.env.PAVIA_DEMO_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
+if (role === "preview" && process.env.PAVIA_SERVER !== fs.readFileSync(dir + "/address", "utf8")) process.exit(2);
 function printLocal(host, port) {
   const printedPort = process.env.NO_COLOR === "1" ? port : "\x1b[1m" + port + "\x1b[22m";
   console.log("  ➜  Local:   http://" + host + ":" + printedPort + "/");
@@ -325,23 +372,25 @@ check_stopped() {
 set -m
 start_launcher() {
   [[ ! -s $work/output ]] || fail "launcher started with output from the previous case"
-  PAVIA_DEMO_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" >> "$work/output" 2>&1 &
+  PAVIA_PORT=0 PATH=$bin "$BASH" "$fixture/run.sh" "$@" >> "$work/output" 2>&1 &
   launcher=$!
 }
 
 serve() {
   local manager=$1 signal=${2:-} deadline=$((SECONDS + 15)) url step code=0 expected
   : > "$TOOL_LOG"
+  local app=${3:-demo}
   : > "$work/output"
-  start_launcher
-  while ! grep -Eq '^Pavia demo: http://127\.0\.0\.1:[1-9][0-9]*/$' "$work/output"; do
+  EXPECTED_APP=$app start_launcher ${3:+"$3"}
+  while ! grep -Eq "^Pavia ${app}: http://127\.0\.0\.1:[1-9][0-9]*/$" "$work/output"; do
     if ! kill -0 "$launcher" 2>/dev/null || [[ $SECONDS -ge $deadline ]]; then
       cat "$work/output" >&2
       fail "launcher did not print a ready address through $manager"
     fi
     sleep 0.05
   done
-  url=$(sed -n 's/^Pavia demo: //p' "$work/output")
+  [[ $(ls -A "$TMPDIR") == "pavia-$app."* ]] || fail "missing temporary directory for $app"
+  url=$(sed -n "s/^Pavia ${app}: //p" "$work/output")
   "$REAL_NODE" -e 'fetch(process.argv[1]).then(r => r.text()).then(t => { if (t !== "preview") process.exit(1); })' "$url" || fail "page unavailable"
   if ! grep -Fq 'minutes' "$work/output" || ! grep -Fq 'stub cargo progress' "$work/output"; then
     fail "build progress missing"
@@ -430,7 +479,7 @@ serve 'npx --yes pnpm@12.24.0'
 ln -s "$work/tool-stub" "$bin/pnpm"
 for step in slow-install preview-timeout; do
   rm -f "$work/probing"
-  FAIL_STEP=$step PAVIA_DEMO_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
+  FAIL_STEP=$step PAVIA_PORT=0 python3 - "$BASH" "$fixture/run.sh" "$bin" <<'PTY'
 import errno
 import os
 from pathlib import Path
@@ -482,6 +531,7 @@ PTY
   passed "terminal Ctrl-C during $step"
 done
 
+serve pnpm INT lab
 serve pnpm INT
 serve pnpm TERM
 FAIL_STEP=slow-stop serve pnpm INT

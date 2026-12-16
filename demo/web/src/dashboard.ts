@@ -1,7 +1,7 @@
 import { StatusCode, StatusError } from "@pavia/client";
 import { DashboardClient } from "./contract.js";
-import { dropOldest } from "./list.js";
-import { openPanel, part, showResult } from "./panel.js";
+import { dropOldest } from "examples-page/list";
+import { openPanel, part, showResult } from "examples-page/panel";
 
 const MAX_BARS = 40;
 

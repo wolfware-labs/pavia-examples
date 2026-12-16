@@ -16,9 +16,9 @@ export const test = base.extend<{ pageErrors: undefined }>({
 export { expect };
 
 export async function openDemo(page: Page): Promise<void> {
-  const url = process.env["PAVIA_DEMO_PAGE_URL"];
+  const url = process.env["PAVIA_PAGE_URL"];
   if (url === undefined || url === "") {
-    throw new Error("PAVIA_DEMO_PAGE_URL is not set: the web server of playwright.config.mjs prints it");
+    throw new Error("PAVIA_PAGE_URL is not set: the web server of playwright.config.mjs prints it");
   }
   await page.goto(url);
 }

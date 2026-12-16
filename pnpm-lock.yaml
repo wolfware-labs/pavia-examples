@@ -184,10 +184,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      '@pavia/client':
-        specifier: 0.1.1
-        version: 0.1.1
     devDependencies:
       '@eslint/js':
         specifier: 10.0.1
@@ -222,6 +218,21 @@ importers:
       yaml:
         specifier: 2.9.1
         version: 2.9.1
+
+  demo/web:
+    dependencies:
+      '@pavia/client':
+        specifier: 0.1.1
+        version: 0.1.1
+      examples-page:
+        specifier: workspace:*
+        version: link:../../shared/web
+
+  shared/web:
+    dependencies:
+      '@pavia/client':
+        specifier: 0.1.1
+        version: 0.1.1
 
 packages:
 

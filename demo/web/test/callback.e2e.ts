@@ -1,5 +1,5 @@
 import { performance } from "node:perf_hooks";
-import { expect, frames, openDemo, panel, result, test } from "./demo-page.js";
+import { expect, frames, openDemo, panel, result, test } from "examples-page/testing/demo-page";
 
 const TITLE = "Server calls and notifications";
 const CHAT = "Bidirectional stream";

@@ -3,10 +3,10 @@ set -euo pipefail
 
 usage() {
   cat <<'USAGE'
-Usage: ./run.sh [--check | -h | --help]
+Usage: ./run.sh [<app>] [--check | -h | --help]
 
-Start the Pavia demo. Use --check to check prerequisites.
-Set PAVIA_DEMO_PORT to the page port (default 4173), or 0 for a free port.
+Start the named app (default: demo). Use --check to check prerequisites.
+Set PAVIA_PORT to the page port (default 4173), or 0 for a free port.
 USAGE
 }
 
@@ -15,17 +15,33 @@ fail() {
   exit 1
 }
 
-if [[ $# -gt 1 ]]; then
+usage_error() {
   usage >&2
   exit 2
-fi
-if [[ $# -eq 1 ]]; then
-  case $1 in
-    -h|--help) usage; exit 0 ;;
-    --check) ;;
-    *) usage >&2; exit 2 ;;
+}
+
+root=$(cd "$(dirname "$0")" && pwd)
+source "$root/scripts/apps.sh"
+
+select_app() {
+  [[ -z $app ]] || usage_error
+  is_app "$1" || usage_error
+  app=$1
+}
+
+app=
+option=
+for arg in "$@"; do
+  case $arg in
+    -h|--help|--check)
+      [[ -z $option ]] || usage_error
+      option=$arg ;;
+    *) select_app "$arg" ;;
   esac
-fi
+done
+if [[ -z $app ]]; then select_app demo; fi
+case $option in -h|--help) usage; exit 0 ;; esac
+package=$root/$app/web
 
 system=$(uname -s)
 case $system in
@@ -33,21 +49,16 @@ case $system in
   *) fail "runs on Linux and macOS; this is $system" ;;
 esac
 
-root=$(cd "$(dirname "$0")" && pwd)
-package=$root/demo/web
-check_only=false
-[[ ${1:-} != --check ]] || check_only=true
-
-if [[ $check_only == false ]]; then
-  requested_port=${PAVIA_DEMO_PORT-4173}
+if [[ $option != --check ]]; then
+  requested_port=${PAVIA_PORT-4173}
   if [[ ! $requested_port =~ ^[0-9]{1,5}$ ]] || (( 10#$requested_port > 65535 )); then
-    fail "PAVIA_DEMO_PORT is \"$requested_port\", not a port number from 0 to 65535"
+    fail "PAVIA_PORT is \"$requested_port\", not a port number from 0 to 65535"
   fi
   requested_port=$((10#$requested_port))
 fi
 
-rust_floor=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/demo/server/Cargo.toml")
-[[ $rust_floor =~ ^([0-9]{1,5})\.([0-9]{1,5})$ ]] || fail "demo/server/Cargo.toml has an invalid rust-version: $rust_floor"
+rust_floor=$(sed -n 's/^rust-version[[:space:]]*=[[:space:]]*"\([^"]*\)".*$/\1/p' "$root/Cargo.toml")
+[[ $rust_floor =~ ^([0-9]{1,5})\.([0-9]{1,5})$ ]] || fail "Cargo.toml has an invalid rust-version: $rust_floor"
 rust_major=$((10#${BASH_REMATCH[1]}))
 rust_minor=$((10#${BASH_REMATCH[2]}))
 installed_node_major=-1
@@ -55,16 +66,16 @@ if node_version=$(node --version 2>/dev/null) && [[ $node_version =~ ^v([0-9]{1,
   installed_node_major=$((10#${BASH_REMATCH[1]}))
 fi
 if (( installed_node_major >= 0 )); then
-  node_floor=$(cd "$package" && node -p '(require("./package.json").engines || {}).node') || fail "cannot read demo/web/package.json engines.node"
-  manager=$(cd "$package" && node -p 'require("./package.json").packageManager') || fail "cannot read demo/web/package.json packageManager"
+  node_floor=$(cd "$root" && node -p '(require("./package.json").engines || {}).node') || fail "cannot read package.json engines.node"
+  manager=$(cd "$root" && node -p 'require("./package.json").packageManager') || fail "cannot read package.json packageManager"
 else
-  node_floor=$(sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
-  manager=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$package/package.json")
+  node_floor=$(sed -n 's/.*"node"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json")
+  manager=$(sed -n 's/.*"packageManager"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' "$root/package.json")
 fi
 node_range='^>=([0-9]{1,5})$'
-[[ $node_floor =~ $node_range ]] || fail "demo/web/package.json has an invalid engines.node: $node_floor"
+[[ $node_floor =~ $node_range ]] || fail "package.json has an invalid engines.node: $node_floor"
 node_major=$((10#${BASH_REMATCH[1]}))
-[[ $manager =~ ^pnpm@([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]] || fail "demo/web/package.json has an invalid packageManager: $manager"
+[[ $manager =~ ^pnpm@([0-9]{1,5})\.[0-9]+\.[0-9]+$ ]] || fail "package.json has an invalid packageManager: $manager"
 pnpm_major=${BASH_REMATCH[1]}
 
 problems=0
@@ -91,7 +102,7 @@ elif (( installed_node_major < 0 )); then
   problem "cannot read node version; install node $node_major or newer from https://nodejs.org/"
 elif (( installed_node_major < node_major )); then
   problem "node $node_version is too old; install node $node_major or newer from https://nodejs.org/"
-elif [[ $check_only == false ]]; then
+elif [[ $option != --check ]]; then
   port=$(node -e '
     const server = require("node:net").createServer();
     server.on("error", () => process.exitCode = 1);
@@ -99,7 +110,7 @@ elif [[ $check_only == false ]]; then
       process.stdout.write(String(server.address().port));
       server.close();
     });
-  ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_DEMO_PORT=0 ./run.sh"
+  ' "$requested_port") || fail "port $requested_port is in use; stop the program that uses it or run PAVIA_PORT=0 ./run.sh"
 fi
 
 check_rust_tool rustc
@@ -121,16 +132,16 @@ else
 fi
 
 [[ $problems -eq 0 ]] || exit 1
-if [[ $check_only == true ]]; then
+if [[ $option == --check ]]; then
   printf 'run.sh: prerequisites met\n'
   exit 0
 fi
 
-cd "$root/demo/server"
+cd "$root/$app/server"
 printf 'run.sh: building the server; the first build can take minutes\n' >&2
 cargo build --locked || fail "cargo build failed"
 
-work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-demo.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-/tmp}/pavia-$app.XXXXXX")
 server_pid=
 preview_pid=
 stop() {
@@ -184,12 +195,12 @@ cd "$package"
 "${pnpm_cmd[@]}" install --frozen-lockfile || fail "pnpm install failed"
 "${pnpm_cmd[@]}" exec vite build --outDir "$work/dist" --emptyOutDir || fail "vite build failed"
 set -m
-NO_COLOR=1 PAVIA_DEMO_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
+NO_COLOR=1 PAVIA_SERVER=$address "${pnpm_cmd[@]}" exec vite preview --outDir "$work/dist" --host 127.0.0.1 --port "$port" --strictPort > "$work/preview.log" 2>&1 &
 preview_pid=$!
 set +m
 url=http://127.0.0.1:$port/
 wait_until_ready "$preview_pid" "$work/preview.log" "vite preview stopped before it answered" "vite preview did not answer" preview_ready
-printf 'Pavia demo: %s\n' "$url"
+printf 'Pavia %s: %s\n' "$app" "$url"
 while :; do
   if ! kill -0 "$server_pid" 2>/dev/null; then
     cat "$work/server.log" >&2
