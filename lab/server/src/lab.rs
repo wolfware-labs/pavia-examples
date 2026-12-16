@@ -86,7 +86,7 @@ async fn wait(arguments: Vec<Value>) -> Result<Value, HandlerError> {
   let fail = requested_failure(&arguments)?;
   sleep(WAIT).await;
   ending(fail, 0)?;
-  Ok(Value::Text("done after 3 s".to_owned()))
+  Ok(Value::Text(format!("done after {} s", WAIT.as_secs())))
 }
 
 async fn count(_: HandlerContext, mut yields: Yields, arguments: Vec<Value>) -> Result<(), HandlerError> {

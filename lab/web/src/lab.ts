@@ -4,6 +4,8 @@ import { openPanel, part, showResult } from "examples-page/panel";
 import { Story } from "./captions.js";
 import { LabClient, LabCountError, LabEchoError, LabSumError, LabWaitError } from "./contract.js";
 
+const DEADLINE_MS = 1_000;
+
 type Shape = "unary" | "server-stream" | "client-stream" | "two-way";
 
 function isShape(value: string): value is Shape {
@@ -21,7 +23,9 @@ function failure(error: StatusError): string {
   if (error.code === StatusCode.CANCELLED) {
     return "Cancelled: the page sent CANCEL, which the server answers with ERROR CANCELLED";
   }
-  if (error.code === StatusCode.DEADLINE_EXCEEDED) return "Deadline passed after 1000 ms (enforced by this page)";
+  if (error.code === StatusCode.DEADLINE_EXCEEDED) {
+    return `Deadline passed after ${DEADLINE_MS} ms (enforced by this page)`;
+  }
   if (error instanceof LabWaitError || error instanceof LabCountError || error instanceof LabSumError || error instanceof LabEchoError) {
     if (error.code === StatusCode.FAILED_PRECONDITION && error.detail !== undefined) {
       return `The server ended the call with FAILED_PRECONDITION after ${itemCount(error.detail.items)} (typed detail EndedOnRequest)`;
@@ -90,7 +94,7 @@ export async function mountLab(section: HTMLElement): Promise<void> {
     controls();
     showResult(section, "Waiting for the server...");
     try {
-      const options = { signal: call.stop.signal, deadline: deadline.checked ? 1000 : undefined };
+      const options = { signal: call.stop.signal, deadline: deadline.checked ? DEADLINE_MS : undefined };
       showResult(section, await run(shape, call, options));
     } catch (error) {
       if (!(error instanceof StatusError)) throw error;
