@@ -1,5 +1,6 @@
 packages:
   - demo/web
+  - lab/web
   - shared/web
 catalog:
   '@pavia/client': 0.1.1

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["demo/server", "shared/contract-check"]
+members = ["demo/server", "lab/server", "shared/contract-check"]
 
 [workspace.package]
 edition = "2024"

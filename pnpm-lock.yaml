@@ -234,6 +234,15 @@ importers:
         specifier: workspace:*
         version: link:../../shared/web
 
+  lab/web:
+    dependencies:
+      '@pavia/client':
+        specifier: 'catalog:'
+        version: 0.1.1
+      examples-page:
+        specifier: workspace:*
+        version: link:../../shared/web
+
   shared/web:
     dependencies:
       '@pavia/client':

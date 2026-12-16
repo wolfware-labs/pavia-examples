@@ -1,0 +1,18 @@
+{
+  "name": "pavia-lab-web",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Protocol lab for the four call shapes and their frames",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "build": "vite build",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@pavia/client": "catalog:",
+    "examples-page": "workspace:*"
+  }
+}

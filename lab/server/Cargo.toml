@@ -1,0 +1,15 @@
+[package]
+name = "pavia-lab-server"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+anyhow = "1.0.105"
+pavia-server.workspace = true
+tokio = { version = "1.54.1", features = ["macros", "net", "rt-multi-thread", "time"] }
+
+[dev-dependencies]
+examples-contract-check.workspace = true
+pavia-codegen.workspace = true

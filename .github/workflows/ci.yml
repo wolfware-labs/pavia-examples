@@ -52,6 +52,8 @@ jobs:
         include:
           - app: demo
             expected: 17
+          - app: lab
+            expected: 1
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:

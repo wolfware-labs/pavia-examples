@@ -359,6 +359,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "pavia-lab-server"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "examples-contract-check",
+ "pavia-codegen",
+ "pavia-server",
+ "tokio",
+]
+
+[[package]]
 name = "pavia-proto"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
