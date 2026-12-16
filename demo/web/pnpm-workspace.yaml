@@ -1,0 +1,5 @@
+allowBuilds: {}
+strictDepBuilds: true
+dangerouslyAllowAllBuilds: false
+minimumReleaseAgeExclude:
+  - '@pavia/client'

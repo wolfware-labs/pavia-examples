@@ -1,0 +1,34 @@
+version: 2
+updates:
+  - package-ecosystem: cargo
+    directory: /demo/server
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      rust:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: pavia-server
+      - dependency-name: pavia-codegen
+  - package-ecosystem: npm
+    directory: /demo/web
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      typescript:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "@pavia/client"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 14
+    groups:
+      actions:
+        patterns: ["*"]

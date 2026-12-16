@@ -1,0 +1,79 @@
+//! Check that the server listens only on loopback even with an external `PAVIA_ADDR`,
+//! and that a non-UTF-8 `PAVIA_DEMO_CONFIRM_MS` stops startup.
+
+use std::io::{BufRead, BufReader};
+use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::process::{Command, Stdio};
+use std::sync::mpsc;
+use std::thread;
+use std::time::Duration;
+
+#[test]
+fn listens_on_localhost_even_with_an_external_address_in_the_environment() {
+  let mut server = Command::new(env!("CARGO_BIN_EXE_pavia-demo-server"))
+    .env("PAVIA_ADDR", "192.0.2.1:0")
+    .env_remove("PAVIA_DEMO_CONFIRM_MS")
+    .stdout(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let stdout = server.stdout.take().unwrap();
+  let (sender, receiver) = mpsc::channel();
+  let reader = thread::spawn(move || {
+    let mut line = String::new();
+    let read = BufReader::new(stdout).read_line(&mut line).map(|_| line);
+    let _ = sender.send(read);
+  });
+  let result = receiver.recv_timeout(Duration::from_secs(10));
+  let connection = result.as_ref().ok().and_then(|line| {
+    let address: SocketAddrV4 = line
+      .as_ref()
+      .ok()?
+      .trim_end()
+      .strip_prefix("listening ws://")?
+      .strip_suffix("/rt")?
+      .parse()
+      .ok()?;
+    if *address.ip() != Ipv4Addr::LOCALHOST || address.port() == 0 {
+      return None;
+    }
+    TcpStream::connect_timeout(&address.into(), Duration::from_secs(1)).ok()
+  });
+  let _ = server.kill();
+  server.wait().unwrap();
+  reader.join().unwrap();
+  assert!(connection.is_some(), "expected a listening loopback endpoint, got {result:?}");
+}
+
+#[cfg(unix)]
+#[test]
+fn rejects_a_non_utf8_confirm_deadline_at_startup() {
+  use std::ffi::OsStr;
+  use std::os::unix::ffi::OsStrExt;
+  use std::time::Instant;
+
+  let mut server = Command::new(env!("CARGO_BIN_EXE_pavia-demo-server"))
+    .env("PAVIA_DEMO_CONFIRM_MS", OsStr::from_bytes(b"\xff"))
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped())
+    .spawn()
+    .unwrap();
+  let deadline = Instant::now() + Duration::from_secs(5);
+  while server.try_wait().unwrap().is_none() && Instant::now() < deadline {
+    thread::sleep(Duration::from_millis(10));
+  }
+  if server.try_wait().unwrap().is_none() {
+    server.kill().unwrap();
+  }
+  let output = server.wait_with_output().unwrap();
+  assert_eq!(
+    output.status.code(),
+    Some(1),
+    "server stdout: {}",
+    String::from_utf8_lossy(&output.stdout)
+  );
+  let stderr = String::from_utf8(output.stderr).unwrap();
+  assert!(
+    stderr.contains(r#"PAVIA_DEMO_CONFIRM_MS is "\xFF", not valid UTF-8"#),
+    "{stderr}"
+  );
+}
