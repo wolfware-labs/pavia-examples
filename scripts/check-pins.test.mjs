@@ -112,7 +112,7 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["missing locked codegen", cargoLock, 'name = "pavia-codegen"', 'name = "other"', `${cargoLock}: missing pavia-codegen package`],
   ["unnamed lock entry", cargoLock, 'name = "pavia-server"', "", `${cargoLock}: package entry is missing its name`],
   ["missing lock entries", cargoLock, files[cargoLock], "version = 4", `${cargoLock}: expected [[package]] entries`],
-  ["missing root importer", pnpmLock, "    dependencies:", "    unused:", `${pnpmLock}: missing demo/web importer dependencies`],
+  ["missing app importer dependencies", pnpmLock, "    dependencies:", "    unused:", `${pnpmLock}: missing demo/web importer dependencies`],
   ["foreign registry tarball", pnpmLock, "integrity: sha512-YWJj", "integrity: sha512-YWJj, tarball: https://example.org/client.tgz", /pnpm-lock\.yaml.*@pavia\/client/],
   ["non-HTTPS tarball", pnpmLock, "integrity: sha512-YWJj",
     "integrity: sha512-YWJj, tarball: blob:https://registry.npmjs.org/client.tgz", /pnpm-lock\.yaml.*@pavia\/client/],
