@@ -1,4 +1,11 @@
-//! One method per call shape. Set `fail` to receive a typed error at the end of the call.
+//! `lab/wait(fail: bool) -> string` replies after 3 seconds.
+//! `lab/count(fail: bool) -> stream u32` sends 1 through 10, one number every 300 ms.
+//! `lab/sum(fail: bool, stream u32) -> u64` returns the sum when the caller finishes sending.
+//! `lab/echo(fail: bool, stream u32) -> stream u32` sends each number back as it arrives.
+//!
+//! Sum and echo accept at most 1000 items. An unsigned number above `u32::MAX` or a 1001st
+//! item ends the call with `INVALID_ARGUMENT`. A flag or item of the wrong type gives `INTERNAL`.
+//! With `fail` set, each method ends with `FAILED_PRECONDITION` and an `EndedOnRequest` item count.
 
 use std::time::Duration;
 

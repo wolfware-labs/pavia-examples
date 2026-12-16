@@ -1,3 +1,6 @@
+//! `keep_current` checks an app's committed manifest or TypeScript client against freshly
+//! generated text. Set the named environment variable to `1` to rewrite the file before checking it.
+
 use std::env;
 use std::fs;
 use std::path::Path;

@@ -1,4 +1,6 @@
-//! The Protocol lab server. Run `./run.sh lab` from the repository root.
+//! Run `./run.sh lab` from the repository root to start the Protocol lab server and page.
+//! The server binds to a free port on `127.0.0.1` and prints `listening ws://127.0.0.1:<port>/rt`.
+//! The launcher reads that line to set the page's WebSocket proxy target.
 
 mod lab;
 
