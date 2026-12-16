@@ -209,7 +209,7 @@ inspect(pnpmLock, (text) => {
   const lock = applications[0];
   const entries = Object.entries(lock.packages ?? {}).filter(([id]) => id.startsWith(`${client}@`));
   const selected = lock.catalogs?.default?.[client];
-  const version = baseline?.[1] ?? selected?.version;
+  const version = pinned(client) ?? selected?.version;
   let valid = versionPattern.test(version) && selected?.specifier === version && selected.version === version &&
     entries.length === 1 && entries[0][0] === `${client}@${version}` && registryResolution(entries[0][1]?.resolution);
   let local = entries.some(([id]) => id.startsWith(`${client}@file:`));

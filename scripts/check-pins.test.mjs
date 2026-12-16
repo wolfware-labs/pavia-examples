@@ -102,13 +102,27 @@ test("accepts exact registry pins and the local root identified by its manifest"
   assert.deepEqual(tree.run(), { status: 0, errors: [] });
 });
 
+const differentClient = `${workspace}:4: @pavia/client 0.2.0 differs from pavia-server 0.1.1`;
+
+test("reports only the crate mismatch when the lock matches the client catalog", t => {
+  const tree = fixture(t);
+  tree.replace(workspace, "0.1.1", "0.2.0");
+  tree.write(pnpmLock, files[pnpmLock].replaceAll("0.1.1", "0.2.0"));
+  assert.deepEqual(tree.run(), { status: 1, errors: [differentClient] });
+});
+
+test("reports both the crate mismatch and a stale client lock", t => {
+  const tree = fixture(t);
+  tree.replace(workspace, "0.1.1", "0.2.0");
+  assert.deepEqual(tree.run(), { status: 1, errors: [differentClient, badClientLock] });
+});
+
 for (const [name, file, old, replacement, diagnostic] of [
   ["Cargo range", manifest, '"=0.1.1"', '"^0.1.1"', /Cargo\.toml:5.*pavia-server/],
   ["local Cargo table", manifest, '"=0.1.1"', '{ path = "../pavia-server" }', /Cargo\.toml:5.*pavia-server/],
   ["patch table", manifest, "[workspace.dependencies]", "[patch.crates-io]\n\n[workspace.dependencies]", /Cargo\.toml:4.*patch/],
   ["missing codegen", manifest, 'pavia-codegen = "=0.1.1"', "", /Cargo\.toml.*pavia-codegen/],
   ["codegen version mismatch", manifest, 'pavia-codegen = "=0.1.1"', 'pavia-codegen = "=0.2.0"', /pavia-codegen.*0\.2\.0/],
-  ["client version mismatch", workspace, "0.1.1", "0.2.0", /@pavia\/client.*0\.2\.0/],
   ["client version in the package", pkg, "catalog:", "0.1.1", /package\.json.*@pavia\/client.*catalog:/],
   ["explicit default catalog", pkg, "catalog:", "catalog:default", /package\.json.*@pavia\/client.*catalog:/],
   ["missing catalog", workspace, catalog, "", /pnpm-workspace\.yaml.*@pavia\/client/],
