@@ -91,7 +91,8 @@ export class Story {
       case "CREDIT": {
         const peer = sent ? "the server" : "the page";
         const amount = credit === undefined ? "" : `${credit} `;
-        return `${who} lets ${peer} send ${amount}more bytes on this stream`;
+        const unit = credit === 1n ? "byte" : "bytes";
+        return `${who} lets ${peer} send ${amount}more ${unit} on this stream`;
       }
       case "CANCEL":
         if (!sent) return "the server tells the page to stop";

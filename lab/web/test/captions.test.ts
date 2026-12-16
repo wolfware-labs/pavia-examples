@@ -35,6 +35,8 @@ describe("Story", () => {
     [frame("END"), "the server has nothing more to send"],
     [frame("RESULT"), "the server answers the call"],
     [sent("CREDIT", { credit: 9n }), "the page lets the server send 9 more bytes on this stream"],
+    [sent("CREDIT", { credit: 1n }), "the page lets the server send 1 more byte on this stream"],
+    [frame("CREDIT", { credit: 1n }), "the server lets the page send 1 more byte on this stream"],
     [frame("CREDIT", { credit: 9007199254740993n }), "the server lets the page send 9007199254740993 more bytes on this stream"],
     [frame("ERROR", { code: "FAILED_PRECONDITION" }), "the server ends the call with FAILED_PRECONDITION; the result line says why"],
     [frame("ERROR", { code: "INVALID_ARGUMENT" }), "the server ends the call with INVALID_ARGUMENT; the result line says why"],
