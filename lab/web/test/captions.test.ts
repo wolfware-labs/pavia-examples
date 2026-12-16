@@ -63,6 +63,16 @@ describe("Story", () => {
     expect(story.narrate(cancelled)).toBe(confirmed);
   });
 
+  it.each([
+    ["a deadline", timed, expired],
+    ["the page stopping the stream", call, stopped],
+  ] as const)("ignores an item in flight after CANCEL from %s", (_, start, reason) => {
+    const story = new Story();
+    story.narrate(start);
+    expect(story.narrate(cancel)).toBe(reason);
+    expect(story.narrate(frame("ITEM"))).toBe("arrived after CANCEL: the page ignores it");
+  });
+
   it("uses the CALL deadline even with identical timestamps", () => {
     const story = new Story();
     story.narrate(timed);
@@ -111,6 +121,13 @@ describe("Story", () => {
     expect(story.narrate(frame("ITEM"))).toBe("the server sends an item");
     story.narrate({ ...timed, stream: 4 });
     expect(story.narrate({ ...cancel, stream: 4 })).toBe(expired);
+  });
+
+  it("keeps the two-way deadline after the server's END alone", () => {
+    const story = new Story();
+    story.narrate(sent("CALL", { method: "lab/echo", shape: 3n, deadline: 1000n }));
+    story.narrate(frame("END"));
+    expect(story.narrate(cancel)).toBe(expired);
   });
 
   it("keeps a two-way call open after the page's END alone", () => {
