@@ -115,10 +115,19 @@ try {
 }
 
 try {
-  const tracked = execFileSync("git", ["ls-files", "-z", "--", "*/Cargo.lock", "*/pnpm-lock.yaml", "*/Cargo.toml"], {
-    cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
+  const env = { ...process.env };
+  for (const key of ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_NOGLOB_PATHSPECS"]) {
+    delete env[key];
+  }
+  const paths = [cargoLock, pnpmLock, manifest].map(file => `:(glob)**/${file}`);
+  const listing = execFileSync("git", ["ls-files", "-z", "--", ...paths], {
+    cwd: root, env, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"],
   });
-  for (const file of tracked.split("\0").filter(Boolean)) {
+  const tracked = new Set(listing.split("\0").filter(file => file.includes("/")));
+  for (const file of memberManifests.keys()) {
+    if (!tracked.has(file)) errors.push(`${file}: missing from the git index`);
+  }
+  for (const file of tracked) {
     if (basename(file) !== manifest) {
       errors.push(`${file}: use the repository root lockfile`);
       continue;
@@ -128,7 +137,8 @@ try {
     if (doc && Object.hasOwn(doc, "workspace")) errors.push(`${file}: only the root may define a workspace`);
   }
 } catch (error) {
-  errors.push(`git ls-files: ${error.message.split("\n")[0]}`);
+  const detail = error.stderr || error.message;
+  errors.push(`git ls-files: ${detail.split("\n")[0]}`);
 }
 
 for (const member of [".", ...webPackages]) {

@@ -81,9 +81,9 @@ snapshots:
 `,
 };
 
-function fixture(t, options) {
+function fixture(t, { initGit = true, ...options } = {}) {
   const tree = checkFixture(t, "check-pins.mjs", ["parser.mjs", "apps.sh", "apps.mjs"], files, options);
-  tree.initGit();
+  if (initGit) tree.initGit();
   return tree;
 }
 
@@ -259,6 +259,32 @@ for (const file of ["lab/server/Cargo.lock", "lab/web/pnpm-lock.yaml", "tools/Ca
     assert.ok(result.errors.some(line => line.includes(file)));
   });
 }
+
+test("reports git's first error outside a repository", t => {
+  const tree = fixture(t, { initGit: false });
+  assert.deepEqual(tree.run(undefined, { LC_ALL: "C", GIT_CEILING_DIRECTORIES: tmpdir() }), {
+    status: 1, errors: ["git ls-files: fatal: not a git repository (or any of the parent directories): .git"],
+  });
+});
+
+for (const variable of ["GIT_LITERAL_PATHSPECS", "GIT_GLOB_PATHSPECS", "GIT_ICASE_PATHSPECS", "GIT_NOGLOB_PATHSPECS"]) {
+  test(`rejects a nested lockfile with ${variable} set`, t => {
+    const tree = fixture(t);
+    tree.write("lab/Cargo.lock", "");
+    tree.track("lab/Cargo.lock");
+    assert.deepEqual(tree.run(undefined, { [variable]: "1" }), {
+      status: 1, errors: ["lab/Cargo.lock: use the repository root lockfile"],
+    });
+  });
+}
+
+test("rejects a Cargo member manifest missing from the git index", t => {
+  const tree = fixture(t, { initGit: false });
+  tree.remove(server);
+  tree.initGit();
+  tree.write(server, files[server]);
+  assert.deepEqual(tree.run(), { status: 1, errors: [`${server}: missing from the git index`] });
+});
 
 test("ignores untracked nested workspace files", t => {
   const tree = fixture(t);

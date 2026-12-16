@@ -43,8 +43,10 @@ export function checkFixture(t, checker, helpers, files, { installed = true } = 
     remove(file) {
       rmSync(join(root, file));
     },
-    run(cwd = root) {
-      const { status, stderr, error } = spawnSync(process.execPath, [script], { cwd, encoding: "utf8" });
+    run(cwd = root, env = {}) {
+      const { status, stderr, error } = spawnSync(process.execPath, [script], {
+        cwd, encoding: "utf8", env: { ...process.env, ...env },
+      });
       assert.ifError(error);
       return { status, errors: stderr.trim() ? stderr.trim().split("\n") : [] };
     },
