@@ -1,6 +1,6 @@
 import { ConnectError, type Connection, connect, type ConnectOptions } from "@pavia/client";
 import { showFrames } from "./frame-log.js";
-import { type ReportFrame, tappedWebSocket } from "./wire-tap.js";
+import { type ReportFrame, type TappedFrame, tappedWebSocket } from "./wire-tap.js";
 
 type ElementClass<T extends Element> = abstract new (...args: never[]) => T;
 
@@ -18,6 +18,14 @@ export function part(root: ParentNode, selector: string, type: ElementClass<Elem
 }
 
 const ended = new WeakSet<HTMLElement>();
+
+/** Adds a caption to a logged frame or observes the frame after the log. */
+export interface FrameTap {
+  /** Return text to display under the frame, or `undefined` to show only the frame. */
+  readonly caption?: (frame: TappedFrame) => string | undefined;
+  /** Called once per frame after its line and optional caption appear in the log. */
+  readonly observe?: ReportFrame;
+}
 
 function writeResult(section: HTMLElement, text: string): void {
   part(section, "[data-result]").textContent = text;
@@ -40,11 +48,11 @@ export function showResult(section: HTMLElement, text: string): void {
 export async function openPanel(
   section: HTMLElement,
   options: ConnectOptions = {},
-  observe: ReportFrame = () => undefined,
+  tap: FrameTap = {},
 ): Promise<Connection | undefined> {
   const url = new URL("/rt", location.href);
   url.protocol = url.protocol.replace("http", "ws");
-  const log = showFrames(part(section, "[data-log]", HTMLOListElement));
+  const log = showFrames(part(section, "[data-log]", HTMLOListElement), tap.caption);
   showResult(section, "Connecting to the server...");
   try {
     const connection = await connect(url, {
@@ -52,7 +60,7 @@ export async function openPanel(
       ...options,
       WebSocket: tappedWebSocket((frame) => {
         log(frame);
-        observe(frame);
+        tap.observe?.(frame);
       }),
     });
     connection.addEventListener("close", () => endSession(section));

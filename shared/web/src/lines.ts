@@ -3,20 +3,21 @@
  * reader gets it as soon as it asks, or at once when it was already waiting. `end` finishes the iteration
  * after the queued lines. It serves one reader at a time.
  */
-export class Lines implements AsyncIterable<string> {
-  #queued: string[] = [];
-  #waiting: ((result: IteratorResult<string>) => void) | undefined;
+export class Lines<T = string> implements AsyncIterable<T> {
+  #queued: IteratorYieldResult<T>[] = [];
+  #waiting: ((result: IteratorResult<T>) => void) | undefined;
   #ended = false;
 
-  push(line: string): void {
+  push(line: T): void {
     if (this.#ended) return;
+    const item: IteratorYieldResult<T> = { done: false, value: line };
     const waiting = this.#waiting;
     if (waiting === undefined) {
-      this.#queued.push(line);
+      this.#queued.push(item);
       return;
     }
     this.#waiting = undefined;
-    waiting({ done: false, value: line });
+    waiting(item);
   }
 
   end(): void {
@@ -26,11 +27,11 @@ export class Lines implements AsyncIterable<string> {
     waiting?.({ done: true, value: undefined });
   }
 
-  [Symbol.asyncIterator](): AsyncIterator<string> {
+  [Symbol.asyncIterator](): AsyncIterator<T> {
     return {
       next: () => {
-        const line = this.#queued.shift();
-        if (line !== undefined) return Promise.resolve({ done: false, value: line });
+        const item = this.#queued.shift();
+        if (item !== undefined) return Promise.resolve(item);
         if (this.#ended) return Promise.resolve({ done: true, value: undefined });
         return new Promise((resolve) => {
           this.#waiting = resolve;
