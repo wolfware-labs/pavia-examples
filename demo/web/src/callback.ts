@@ -12,8 +12,9 @@ function mayMoveFocus(panel: HTMLElement): boolean {
 }
 
 /**
- * Shows `question` in `section` with Yes and No, moves focus to Yes, and resolves to the answer. An abort of `signal`
- * counts as No. The question and the answers are cleared when it resolves.
+ * Shows `question` in `section` with Yes and No and resolves to the answer. Moves focus to Yes when `mayMoveFocus`
+ * allows it (nothing has focus, or focus is already in the panel). An abort of `signal` counts as No.
+ * The question and the answers are cleared when it resolves.
  */
 function ask(section: HTMLElement, question: string, signal: AbortSignal): Promise<boolean> {
   const text = part(section, "[data-question]");
