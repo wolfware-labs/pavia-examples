@@ -51,7 +51,7 @@ jobs:
       matrix:
         include:
           - app: demo
-            expected: 25
+            expected: 27
           - app: lab
             expected: 26
     runs-on: ubuntu-latest

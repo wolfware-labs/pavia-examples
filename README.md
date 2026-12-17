@@ -118,7 +118,7 @@ pnpm --filter pavia-demo-web run e2e
 pnpm --filter pavia-lab-web run e2e
 ```
 
-Vitest runs the web unit tests. Each Playwright command starts its app on a free port, runs the Chromium tests, and stops the app. The demo has 25 tests and the lab has 26.
+Vitest runs the web unit tests. Each Playwright command starts its app on a free port, runs the Chromium tests, and stops the app. The demo has 27 tests and the lab has 26.
 
 ```sh
 bash scripts/test-run.sh
