@@ -364,9 +364,11 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "examples-contract-check",
+ "futures-util",
  "pavia-codegen",
  "pavia-server",
  "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]
