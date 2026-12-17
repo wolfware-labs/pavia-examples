@@ -70,12 +70,10 @@
         <p>Ask the server to call you. It asks you a question with a call, and on Yes sends you a notification.</p>
         <fieldset disabled>
           <button type="button" name="call-me" class="primary">Call me</button>
-          <div data-confirm>
-            <p data-question aria-live="polite"></p>
-            <div data-answers hidden>
-              <button type="button" name="yes">Yes</button>
-              <button type="button" name="no">No</button>
-            </div>
+          <p data-question aria-live="polite"></p>
+          <div data-answers hidden>
+            <button type="button" name="yes">Yes</button>
+            <button type="button" name="no">No</button>
           </div>
         </fieldset>
         <p data-notice role="status"></p>
