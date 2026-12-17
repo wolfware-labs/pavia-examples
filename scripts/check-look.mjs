@@ -19,7 +19,7 @@ function read(app, file) {
 }
 
 function declarations(css) {
-  return new Set(Array.from(css.matchAll(/(--[\w-]+)\s*:/g), match => match[1]));
+  return new Set(Array.from(css.matchAll(/(?<![\w-])(--[\w-]+)\s*:/g), match => match[1]));
 }
 
 function checkStyle(app, tokens) {

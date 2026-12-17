@@ -30,6 +30,12 @@ test("accepts the shared import, local tokens, shared token uses and differently
   assert.deepEqual(fixture(t).run(), { status: 0, errors: [] });
 });
 
+test("accepts a class ending in a shared token before a pseudo-class", t => {
+  const tree = fixture(t);
+  tree.write(css, `${first}\n.panel--sent:hover { color: var(--sent); }`);
+  assert.deepEqual(tree.run(), { status: 0, errors: [] });
+});
+
 for (const [label, file, message] of [
   ["app stylesheet", css, `demo: cannot read ${css}`],
   ["page", html, `demo: cannot read ${html}`],
