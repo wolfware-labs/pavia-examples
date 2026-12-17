@@ -1,4 +1,4 @@
-import { contrastRatio } from "examples-page/testing/contrast";
+import { contrastRatio } from "./contrast.js";
 import { expect, openDemo, test } from "./demo-page.js";
 
 const TEXT_MIN = 4.5;
