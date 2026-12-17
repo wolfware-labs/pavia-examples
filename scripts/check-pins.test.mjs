@@ -15,6 +15,14 @@ const registry = 'source = "registry+https://github.com/rust-lang/crates.io-inde
 const badClientLock = `${pnpmLock}: @pavia/client must resolve to its exact npm registry release`;
 const checksum = 'checksum = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"';
 
+const catalog = "catalog:\n  '@pavia/client': 0.1.1\n";
+const lockedCatalog = `catalogs:
+  default:
+    '@pavia/client':
+      specifier: 0.1.1
+      version: 0.1.1
+`;
+
 function lockedCrate(name) {
   return `[[package]]
 name = "${name}"
@@ -42,8 +50,8 @@ pavia-server.workspace = true
 [dev-dependencies]
 pavia-codegen.workspace = true
 `,
-  [workspace]: "packages:\n  - demo/web\n",
-  [pkg]: JSON.stringify({ dependencies: { "@pavia/client": "0.1.1" } }),
+  [workspace]: `packages:\n  - demo/web\n${catalog}`,
+  [pkg]: JSON.stringify({ dependencies: { "@pavia/client": "catalog:" } }),
   [cargoLock]: `version = 4
 
 [[package]]
@@ -66,12 +74,12 @@ importers:
         version: 12.24.0
 ---
 lockfileVersion: '9.0'
-importers:
+${lockedCatalog}importers:
   .: {}
   demo/web:
     dependencies:
       '@pavia/client':
-        specifier: 0.1.1
+        specifier: 'catalog:'
         version: 0.1.1
 packages:
   '@pavia/client@0.1.1':
@@ -94,14 +102,37 @@ test("accepts exact registry pins and the local root identified by its manifest"
   assert.deepEqual(tree.run(), { status: 0, errors: [] });
 });
 
+const differentClient = `${workspace}:4: @pavia/client 0.2.0 differs from pavia-server 0.1.1`;
+
+test("reports only the crate mismatch when the lock matches the client catalog", t => {
+  const tree = fixture(t);
+  tree.replace(workspace, "0.1.1", "0.2.0");
+  tree.write(pnpmLock, files[pnpmLock].replaceAll("0.1.1", "0.2.0"));
+  assert.deepEqual(tree.run(), { status: 1, errors: [differentClient] });
+});
+
+test("reports both the crate mismatch and a stale client lock", t => {
+  const tree = fixture(t);
+  tree.replace(workspace, "0.1.1", "0.2.0");
+  assert.deepEqual(tree.run(), { status: 1, errors: [differentClient, badClientLock] });
+});
+
 for (const [name, file, old, replacement, diagnostic] of [
   ["Cargo range", manifest, '"=0.1.1"', '"^0.1.1"', /Cargo\.toml:5.*pavia-server/],
   ["local Cargo table", manifest, '"=0.1.1"', '{ path = "../pavia-server" }', /Cargo\.toml:5.*pavia-server/],
   ["patch table", manifest, "[workspace.dependencies]", "[patch.crates-io]\n\n[workspace.dependencies]", /Cargo\.toml:4.*patch/],
   ["missing codegen", manifest, 'pavia-codegen = "=0.1.1"', "", /Cargo\.toml.*pavia-codegen/],
   ["codegen version mismatch", manifest, 'pavia-codegen = "=0.1.1"', 'pavia-codegen = "=0.2.0"', /pavia-codegen.*0\.2\.0/],
-  ["client version mismatch", pkg, "0.1.1", "0.2.0", /@pavia\/client.*0\.2\.0/],
-  ["client range", pkg, "0.1.1", "^0.1.1", /package\.json.*@pavia\/client/],
+  ["client version in the package", pkg, "catalog:", "0.1.1", /package\.json.*@pavia\/client.*catalog:/],
+  ["explicit default catalog", pkg, "catalog:", "catalog:default", /package\.json.*@pavia\/client.*catalog:/],
+  ["missing catalog", workspace, catalog, "", /pnpm-workspace\.yaml.*@pavia\/client/],
+  ["missing catalog entry", workspace, "@pavia/client", "other", /pnpm-workspace\.yaml.*@pavia\/client/],
+  ["named catalog", workspace, catalog, `${catalog}catalogs:\n  extra:\n    '@pavia/client': 0.1.1`, /pnpm-workspace\.yaml.*@pavia\/client/],
+  ["invalid workspace YAML", workspace, catalog, "catalog: }", /pnpm-workspace\.yaml:/],
+  ["missing locked catalog", pnpmLock, lockedCatalog, "", badClientLock],
+  ["missing locked catalog entry", pnpmLock, lockedCatalog, "catalogs:\n  default: {}\n", badClientLock],
+  ["wrong locked catalog specifier", pnpmLock, "specifier: 0.1.1", "specifier: ^0.1.1", badClientLock],
+  ["wrong locked catalog version", pnpmLock, "version: 0.1.1", "version: 0.2.0", badClientLock],
   ["missing registry source", cargoLock, registry, "", /Cargo\.lock.*pavia-server/],
   ["unregistered transitive crate", cargoLock, lockedCrate("pavia-proto"),
     lockedCrate("pavia-proto").replace(registry, ""), `${cargoLock}: pavia-proto 0.1.1 must resolve to the pinned crates.io release`],
@@ -120,11 +151,11 @@ for (const [name, file, old, replacement, diagnostic] of [
   ["extra resolution field", pnpmLock, "sha512-YWJj", "sha512-YWJj, path: local", badClientLock],
   ["multiple client packages", pnpmLock, "packages:", "packages:\n  '@pavia/client@0.2.0': {}", badClientLock],
   ["wrong package key", pnpmLock, "@pavia/client@0.1.1", "@pavia/client@0.2.0", badClientLock],
-  ["wrong importer specifier", pnpmLock, "specifier: 0.1.1", "specifier: ^0.1.1", badClientLock],
-  ["missing imported client", pnpmLock, "'@pavia/client':", "'unrelated':", badClientLock],
+  ["wrong importer specifier", pnpmLock, "specifier: 'catalog:'", "specifier: 0.1.1", badClientLock],
+  ["missing imported client", pnpmLock, "      '@pavia/client':", "      'unrelated':", badClientLock],
   ["invalid lock YAML", pnpmLock, "packages:", "packages: }", /pnpm-lock\.yaml:/],
   ["invalid manifest TOML", manifest, "[workspace]", "]", /Cargo\.toml:/],
-  ["linked importer", pnpmLock, "version: 0.1.1", "version: link:../client", /pnpm-lock\.yaml.*@pavia\/client/],
+  ["linked importer", pnpmLock, "        version: 0.1.1", "        version: link:../client", badClientLock],
 ]) {
   test(`rejects ${name}`, (t) => {
     const tree = fixture(t);
@@ -132,7 +163,20 @@ for (const [name, file, old, replacement, diagnostic] of [
     const result = tree.run();
     assert.equal(result.status, 1);
     if (typeof diagnostic === "string") assert.deepEqual(result.errors, [diagnostic]);
-    else assert.match(result.errors.join("\n"), diagnostic);
+    else {
+      if ([workspace, pkg, pnpmLock].includes(file)) assert.equal(result.errors.length, 1);
+      assert.match(result.errors.join("\n"), diagnostic);
+    }
+  });
+}
+
+for (const value of ["^0.1.1", "latest", "npm:other@0.1.1", "link:../client", "file:client.tgz"]) {
+  test(`rejects ${value} in the client catalog`, t => {
+    const tree = fixture(t);
+    tree.replace(workspace, "0.1.1", value);
+    assert.deepEqual(tree.run(), {
+      status: 1, errors: [`${workspace}:4: @pavia/client must be pinned to "X.Y.Z"`],
+    });
   });
 }
 
@@ -329,14 +373,14 @@ for (const file of ["package.json", pkg]) {
 for (const section of sections) {
   test(`checks the root lock importer under ${section}`, t => {
     const tree = fixture(t);
-    tree.replace(pnpmLock, "  .: {}", `  .:\n    ${section}:\n      '@pavia/client': {specifier: 0.1.1, version: link:../client}`);
+    tree.replace(pnpmLock, "  .: {}", `  .:\n    ${section}:\n      '@pavia/client': {specifier: 'catalog:', version: link:../client}`);
     assert.deepEqual(tree.run(), { status: 1, errors: [badClientLock] });
   });
 }
 
 test("checks client entries even in an extra importer", t => {
   const tree = fixture(t);
-  tree.replace(pnpmLock, "  .: {}", "  .: {}\n  tools:\n    devDependencies:\n      '@pavia/client': {specifier: 0.1.1, version: 0.2.0}");
+  tree.replace(pnpmLock, "  .: {}", "  .: {}\n  tools:\n    devDependencies:\n      '@pavia/client': {specifier: 'catalog:', version: 0.2.0}");
   assert.deepEqual(tree.run(), { status: 1, errors: [badClientLock] });
 });
 

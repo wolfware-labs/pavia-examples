@@ -9,8 +9,14 @@ export function describeFrame({ direction, stream, type, bytes, method }: Tapped
 }
 
 /** Shows each reported frame as a line of `list`, the newest at the bottom, and keeps the newest `MAX_LINES`. */
-export function showFrames(list: HTMLOListElement): ReportFrame {
+export function showFrames(list: HTMLOListElement, caption?: (frame: TappedFrame) => string | undefined): ReportFrame {
   return (frame) => {
-    appendLine(list, describeFrame(frame), frame.direction);
+    const line = appendLine(list, describeFrame(frame), frame.direction);
+    const text = caption?.(frame);
+    if (text === undefined) return;
+    const span = document.createElement("span");
+    span.className = "caption";
+    span.textContent = text;
+    line.append(span);
   };
 }

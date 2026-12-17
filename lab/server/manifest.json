@@ -1,0 +1,88 @@
+{
+  "channels": [],
+  "datagrams": [],
+  "name": "lab",
+  "pavia": 1,
+  "services": [
+    {
+      "client_methods": [],
+      "name": "lab",
+      "server_methods": [
+        {
+          "error": {
+            "ref": "EndedOnRequest"
+          },
+          "kind": "call",
+          "name": "count",
+          "params": [
+            {
+              "name": "fail",
+              "type": "bool"
+            }
+          ],
+          "shape": "server_stream",
+          "yields": "u32"
+        },
+        {
+          "accepts": "u32",
+          "error": {
+            "ref": "EndedOnRequest"
+          },
+          "kind": "call",
+          "name": "echo",
+          "params": [
+            {
+              "name": "fail",
+              "type": "bool"
+            }
+          ],
+          "shape": "bidi",
+          "yields": "u32"
+        },
+        {
+          "accepts": "u32",
+          "error": {
+            "ref": "EndedOnRequest"
+          },
+          "kind": "call",
+          "name": "sum",
+          "params": [
+            {
+              "name": "fail",
+              "type": "bool"
+            }
+          ],
+          "returns": "u64",
+          "shape": "client_stream"
+        },
+        {
+          "error": {
+            "ref": "EndedOnRequest"
+          },
+          "kind": "call",
+          "name": "wait",
+          "params": [
+            {
+              "name": "fail",
+              "type": "bool"
+            }
+          ],
+          "returns": "string",
+          "shape": "unary"
+        }
+      ]
+    }
+  ],
+  "types": {
+    "EndedOnRequest": {
+      "struct": {
+        "fields": [
+          {
+            "name": "items",
+            "type": "u32"
+          }
+        ]
+      }
+    }
+  }
+}

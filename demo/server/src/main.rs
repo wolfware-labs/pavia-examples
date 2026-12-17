@@ -58,10 +58,9 @@ async fn main() -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-  use std::env;
-  use std::fs;
   use std::path::Path;
 
+  use examples_contract_check::keep_current;
   use pavia_codegen::typescript::{Naming, generate_with};
   use pavia_server::contract::manifest::Manifest;
   use pavia_server::manifest;
@@ -73,26 +72,18 @@ mod tests {
     manifest::render("demo", &methods).unwrap()
   }
 
-  fn check_committed(relative: &str, generated: &str, update: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(relative);
-    if env::var(update).as_deref() == Ok("1") {
-      fs::write(&path, generated).unwrap();
-    }
-    let hint = format!("regenerate {relative} with {update}=1 cargo test");
-    let committed = fs::read_to_string(&path).unwrap_or_else(|error| panic!("{hint}: {error}"));
-    assert!(committed == generated, "{hint}");
-  }
-
   #[test]
   fn keeps_the_committed_manifest_current() {
-    check_committed("manifest.json", &rendered_manifest(), "PAVIA_UPDATE_MANIFEST");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("manifest.json");
+    keep_current(&path, &rendered_manifest(), "PAVIA_UPDATE_MANIFEST");
   }
 
   #[test]
   fn keeps_the_committed_contract_current() {
     let manifest = Manifest::read(&rendered_manifest()).unwrap();
     let contract = generate_with(&manifest, Naming::Identity).unwrap();
-    check_committed("../web/src/contract.ts", &contract, "PAVIA_UPDATE_GENERATED");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../web/src/contract.ts");
+    keep_current(&path, &contract, "PAVIA_UPDATE_GENERATED");
   }
 
   pub(super) fn status(error: HandlerError) -> StatusError {

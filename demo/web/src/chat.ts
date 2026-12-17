@@ -11,7 +11,7 @@ import { RoundTrips } from "examples-page/wire-tap";
  */
 export async function mountChat(section: HTMLElement): Promise<void> {
   const trips = new RoundTrips();
-  const connection = await openPanel(section, {}, (frame) => trips.observe(frame));
+  const connection = await openPanel(section, {}, { observe: (frame) => trips.observe(frame) });
   if (connection === undefined) return;
   const chat = new ChatClient(connection);
   const message = part(section, "input", HTMLInputElement);

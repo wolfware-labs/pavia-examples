@@ -1,11 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["demo/server"]
+members = ["demo/server", "lab/server", "shared/contract-check"]
 
 [workspace.package]
 edition = "2024"
 rust-version = "1.96"
 
 [workspace.dependencies]
+examples-contract-check = { path = "shared/contract-check" }
 pavia-server = "=0.1.1"
 pavia-codegen = "=0.1.1"

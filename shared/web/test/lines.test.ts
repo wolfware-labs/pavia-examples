@@ -11,6 +11,23 @@ async function take(lines: Lines, count: number): Promise<string[]> {
 }
 
 describe("Lines", () => {
+  it("feeds numbers from the queue and to a waiting reader", async () => {
+    const lines = new Lines<number>();
+    const reader = lines[Symbol.asyncIterator]();
+    lines.push(0);
+    expect(await reader.next()).toEqual({ done: false, value: 0 });
+    const waiting = reader.next();
+    lines.push(1);
+    expect(await waiting).toEqual({ done: false, value: 1 });
+  });
+
+  it("distinguishes a queued undefined value from the end", async () => {
+    const lines = new Lines<undefined>();
+    lines.push(undefined);
+    lines.end();
+    expect(await lines[Symbol.asyncIterator]().next()).toEqual({ done: false, value: undefined });
+  });
+
   it("hands out the lines pushed before the reader waits, in order", async () => {
     const lines = new Lines();
     lines.push("a");

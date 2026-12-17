@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Protocol lab | Pavia</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body>
+    <main>
+      <section id="lab" aria-labelledby="lab-title">
+        <header>
+          <div class="brand">
+            <svg width="26" height="26" viewBox="0 0 26 26" fill="none" aria-hidden="true">
+              <path d="M4 6h14l-4-4m4 4-4 4M22 20H8l4 4m-4-4 4-4" stroke="currentColor" stroke-width="2.5" />
+              <circle cx="22" cy="6" r="2" fill="currentColor" />
+              <circle cx="4" cy="20" r="2" fill="currentColor" />
+            </svg>
+            Pavia
+          </div>
+          <h1 id="lab-title">Protocol lab</h1>
+          <p>Pick a call shape and press Start. Watch the page and server exchange frames.</p>
+        </header>
+        <div class="workspace">
+          <div class="controls">
+            <fieldset disabled>
+              <legend>Call shape</legend>
+              <fieldset data-settings>
+                <legend class="visually-hidden">Shape and options</legend>
+                <div class="shapes">
+                  <label>
+                    <input type="radio" name="shape" value="unary" aria-labelledby="wait" aria-describedby="wait-help" checked />
+                    <strong id="wait">Unary call</strong>
+                    <span id="wait-help">Wait 3 seconds for one answer.</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="shape" value="server-stream" aria-labelledby="count" aria-describedby="count-help" />
+                    <strong id="count">Server stream</strong>
+                    <span id="count-help">Watch the server count from 1 to 10.</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="shape" value="client-stream" aria-labelledby="sum" aria-describedby="sum-help" />
+                    <strong id="sum">Client stream</strong>
+                    <span id="sum-help">Send numbers, then finish to get their sum.</span>
+                  </label>
+                  <label>
+                    <input type="radio" name="shape" value="two-way" aria-labelledby="echo" aria-describedby="echo-help" />
+                    <strong id="echo">Two-way stream</strong>
+                    <span id="echo-help">Send numbers and see each one echoed.</span>
+                  </label>
+                </div>
+                <div class="options">
+                  <label><input type="checkbox" name="deadline" /> 1 s deadline</label>
+                  <label><input type="checkbox" name="fail" /> End with an error</label>
+                </div>
+              </fieldset>
+              <div class="actions">
+                <button name="start">Start</button>
+                <button name="cancel" disabled>Cancel</button>
+                <button name="send" disabled>Send an item</button>
+                <button name="finish" disabled>Finish sending</button>
+              </div>
+            </fieldset>
+            <p data-result role="status"></p>
+          </div>
+          <div class="trace">
+            <div class="trace-head">
+              <h2 id="frames">Frames</h2>
+              <div class="key" aria-hidden="true"><span>Sent</span><span>Received</span></div>
+            </div>
+            <ol data-log aria-labelledby="frames" tabindex="0"></ol>
+          </div>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>

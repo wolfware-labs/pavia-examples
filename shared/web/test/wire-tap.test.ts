@@ -85,8 +85,41 @@ describe("tappedWebSocket", () => {
         type: "CALL",
         bytes: payloadLength(call("greeting/hello")),
         method: "greeting/hello",
+        shape: 0n,
       },
     ]);
+  });
+
+  it("keeps the shape and exact deadline of a CALL", () => {
+    const { socket, seen } = tapped();
+    const deadline = 9_007_199_254_740_993n;
+    const frame = toRawFrame({ type: "CALL", method: "lab/count", shape: 1n, deadline, data: DATA });
+    socket.send(message({ stream: 2, frame }));
+    expect(seen[0]).toMatchObject({ method: "lab/count", shape: 1n, deadline });
+  });
+
+  it.each([[9n, "FAILED_PRECONDITION"], [9_007_199_254_740_993n, "9007199254740993"]] as const)(
+    "reports ERROR code %s without losing precision",
+    (code, label) => {
+      const { socket, seen } = tapped();
+      const frame = toRawFrame({ type: "ERROR", code, msg: "failed", data: DATA });
+      socket.deliver(message({ stream: 2, frame }));
+      expect(seen[0]?.code).toBe(label);
+    },
+  );
+
+  it("keeps credit on CREDIT alone", () => {
+    const { socket, seen } = tapped();
+    const credit = 9_007_199_254_740_993n;
+    const item = toRawFrame({ type: "ITEM", data: DATA });
+    socket.deliver(message(
+      { stream: 2, frame: toRawFrame({ type: "CREDIT", credit }) },
+      { stream: 2, frame: item },
+    ));
+    expect(seen[0]?.credit).toBe(credit);
+    expect(seen[1]).toStrictEqual({
+      direction: "received", at: READING, stream: 2, type: "ITEM", bytes: payloadLength(item),
+    });
   });
 
   it("reports every frame of a message, each with its own stream", () => {
@@ -156,6 +189,9 @@ describe("tappedWebSocket", () => {
     const { socket, seen } = tapped();
     const broken: RawFrame = { type: FrameType.CALL, flags: 0, header: Uint8Array.from([0xff]), data: DATA };
     socket.deliver(message({ stream: 2, frame: broken }, { stream: 2, frame: toRawFrame({ type: "END" }) }));
+    expect(seen[0]).toStrictEqual({
+      direction: "received", at: READING, stream: 2, type: "CALL", bytes: payloadLength(broken),
+    });
     expect(seen.map(({ type, method }) => [type, method])).toEqual([
       ["CALL", undefined],
       ["END", undefined],

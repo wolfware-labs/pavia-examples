@@ -181,6 +181,12 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+catalogs:
+  default:
+    '@pavia/client':
+      specifier: 0.1.1
+      version: 0.1.1
+
 importers:
 
   .:
@@ -222,7 +228,16 @@ importers:
   demo/web:
     dependencies:
       '@pavia/client':
-        specifier: 0.1.1
+        specifier: 'catalog:'
+        version: 0.1.1
+      examples-page:
+        specifier: workspace:*
+        version: link:../../shared/web
+
+  lab/web:
+    dependencies:
+      '@pavia/client':
+        specifier: 'catalog:'
         version: 0.1.1
       examples-page:
         specifier: workspace:*
@@ -231,7 +246,7 @@ importers:
   shared/web:
     dependencies:
       '@pavia/client':
-        specifier: 0.1.1
+        specifier: 'catalog:'
         version: 0.1.1
 
 packages:

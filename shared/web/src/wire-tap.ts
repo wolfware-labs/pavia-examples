@@ -3,6 +3,7 @@ import {
   decodeMessage,
   FrameType,
   payloadLength,
+  StatusCode,
   type WebSocketConstructor,
   type WsFrame,
 } from "@pavia/client";
@@ -11,6 +12,9 @@ import {
 const MAX_FRAME_CEILING = 2 ** 31;
 
 const FRAME_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(FrameType).map(([name, type]) => [type, name]));
+const STATUS_NAMES: ReadonlyMap<bigint, string> = new Map(
+  Object.entries(StatusCode).map(([name, code]) => [BigInt(code), name]),
+);
 
 /** One frame that crossed the socket, as the page shows it in a log. */
 export interface TappedFrame {
@@ -29,6 +33,14 @@ export interface TappedFrame {
   readonly bytes: number;
   /** The method a CALL or NOTIFY names. */
   readonly method?: string | undefined;
+  /** The wire shape of a CALL, including shapes this client does not know. */
+  readonly shape?: bigint;
+  /** The CALL's deadline in milliseconds, when set. */
+  readonly deadline?: bigint | undefined;
+  /** The ERROR's status name, or the decimal code when unknown. */
+  readonly code?: string;
+  /** The number of bytes a CREDIT grants. */
+  readonly credit?: bigint;
 }
 
 export type ReportFrame = (frame: TappedFrame) => void;
@@ -116,7 +128,7 @@ function reportMessage(
   }
   for (const { stream, frame } of frames) {
     const type = FRAME_NAMES.get(frame.type) ?? String(frame.type);
-    report({ direction, at, stream, type, bytes: payloadLength(frame), method: methodOf(frame) });
+    report({ direction, at, stream, type, bytes: payloadLength(frame), ...headerOf(frame) });
   }
 }
 
@@ -128,12 +140,23 @@ function split(data: unknown): WsFrame[] | undefined {
   }
 }
 
-function methodOf(frame: WsFrame["frame"]): string | undefined {
+function headerOf(frame: WsFrame["frame"]): Pick<TappedFrame, "method" | "shape" | "deadline" | "code" | "credit"> {
   try {
     const decoded = decodeFrame(frame);
-    return decoded.type === "CALL" || decoded.type === "NOTIFY" ? decoded.method : undefined;
+    switch (decoded.type) {
+      case "CALL":
+        return { method: decoded.method, shape: decoded.shape, deadline: decoded.deadline };
+      case "NOTIFY":
+        return { method: decoded.method };
+      case "ERROR":
+        return { code: STATUS_NAMES.get(decoded.code) ?? String(decoded.code) };
+      case "CREDIT":
+        return { credit: decoded.credit };
+      default:
+        return {};
+    }
   } catch {
-    return undefined;
+    return {};
   }
 }
 

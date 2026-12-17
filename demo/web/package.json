@@ -12,7 +12,7 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@pavia/client": "0.1.1",
+    "@pavia/client": "catalog:",
     "examples-page": "workspace:*"
   }
 }
