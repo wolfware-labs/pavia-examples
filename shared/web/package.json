@@ -3,11 +3,13 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./style.css": "./src/style.css",
     "./panel": "./src/panel.ts",
     "./wire-tap": "./src/wire-tap.ts",
     "./frame-log": "./src/frame-log.ts",
     "./list": "./src/list.ts",
     "./lines": "./src/lines.ts",
+    "./testing/contrast": "./testing/contrast.ts",
     "./testing/demo-page": "./testing/demo-page.ts",
     "./testing/vite-config": "./testing/vite-config.mjs",
     "./testing/playwright": "./testing/playwright.mjs"

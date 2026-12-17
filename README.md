@@ -74,8 +74,10 @@ Both apps pass a wrapped `WebSocket` to `connect` to display frames as they cros
 | Demo page | | `demo/web/index.html` and the files `main.ts`, `name-error.ts`, and `style.css` in `demo/web/src/` |
 | Protocol lab | `lab/server/src/lab.rs` | `lab/web/index.html` and the files `lab.ts`, `captions.ts`, and `style.css` in `lab/web/src/` |
 | Shared contract check | `shared/contract-check/src/lib.rs` checks both generated files for each app | |
-| Shared page helpers | | `panel.ts`, `wire-tap.ts`, `frame-log.ts`, `list.ts`, and `lines.ts` in `shared/web/src/` |
+| Shared page helpers | | `style.css`, `panel.ts`, `wire-tap.ts`, `frame-log.ts`, `list.ts`, and `lines.ts` in `shared/web/src/` |
 | Contracts | `demo/server/manifest.json` and `lab/server/manifest.json` describe the registered methods | `demo/web/src/contract.ts` and `lab/web/src/contract.ts` contain the generated clients |
+
+Both apps start their stylesheets with `@import "examples-page/style.css";`. Each app runs the shared Playwright tests in `shared/web/testing/look.e2e.ts` to check for horizontal overflow and low contrast at 320, 390, 860, and 1200 px in light and dark modes.
 
 ## Pavia versions in use
 
@@ -116,7 +118,7 @@ pnpm --filter pavia-demo-web run e2e
 pnpm --filter pavia-lab-web run e2e
 ```
 
-Vitest runs the web unit tests. Each Playwright command starts its app on a free port, runs the Chromium tests, and stops the app. The demo has 17 tests and the lab has 18.
+Vitest runs the web unit tests. Each Playwright command starts its app on a free port, runs the Chromium tests, and stops the app. The demo has 28 tests and the lab has 26.
 
 ```sh
 bash scripts/test-run.sh
@@ -126,9 +128,11 @@ node --test scripts/check-workflow.test.mjs
 node scripts/check-workflow.mjs
 node --test scripts/check-proxy.test.mjs
 node scripts/check-proxy.mjs
+node --test scripts/check-look.test.mjs
+node scripts/check-look.mjs
 ```
 
-The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. Run the Node commands in a Git clone with the dependencies installed at the repository root. Each pair tests a checker and then runs it. `check-pins` reads the Git index and checks workspace membership and registry pins. `check-workflow` checks the app matrix and makes sure the `ci` job needs every other job. `check-proxy` checks that every app uses the shared proxy guard.
+The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. Run the Node commands in a Git clone with the dependencies installed at the repository root. Each pair tests a checker and then runs it. `check-pins` reads the Git index and checks workspace membership and registry pins. `check-workflow` checks the app matrix and makes sure the `ci` job needs every other job. `check-proxy` checks that every app uses the shared proxy guard. `check-look` checks that each app imports the shared stylesheet, leaves its color tokens intact, and uses the same Pavia mark.
 
 ## Troubleshooting
 

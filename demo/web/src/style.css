@@ -1,67 +1,58 @@
-:root {
-  color-scheme: light dark;
-  font-family: system-ui, sans-serif;
-  line-height: 1.5;
-}
-
-body {
-  margin: 0 auto;
-  max-width: 72rem;
-  padding: 1rem;
-}
+@import "examples-page/style.css";
 
 main {
   display: grid;
   gap: 1.5rem;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
-}
-
-section {
-  border: 1px solid color-mix(in srgb, currentColor 25%, transparent);
-  border-radius: 0.5rem;
-  min-width: 0;
-  padding: 0 1rem 1rem;
-}
-
-fieldset {
-  border: 0;
-  margin: 0;
-  padding: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
 form {
   display: flex;
   flex-wrap: wrap;
+  align-items: end;
   gap: 0.5rem;
 }
 
-[data-result] {
-  font-weight: 600;
-  min-height: 1.5rem;
+form label {
+  display: grid;
+  flex: 1 1 12rem;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+form input {
+  min-width: 0;
+  width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+  border: 1px solid var(--muted);
+  border-radius: 0.5rem;
+  padding: 0.6rem;
+}
+
+button {
+  padding-inline: 1rem;
+}
+
+h3 {
+  font-size: 1rem;
+  color: var(--muted);
 }
 
 [data-log],
+[data-lines] {
+  max-height: 14rem;
+}
+
 [data-lines] {
   font-family: ui-monospace, monospace;
   font-size: 0.8rem;
   list-style: none;
   margin: 0;
-  max-height: 14rem;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   padding: 0;
-}
-
-[data-log] li {
-  border-left: 0.25rem solid;
-  padding-left: 0.5rem;
-}
-
-[data-log] .sent {
-  border-color: royalblue;
-}
-
-[data-log] .received {
-  border-color: seagreen;
 }
 
 [data-bars] {
@@ -72,7 +63,14 @@ form {
 }
 
 [data-bars] span {
-  background: royalblue;
+  background: var(--sent);
   flex: 1;
   min-width: 0;
+}
+
+@media (max-width: 52rem) {
+  main {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+  }
 }

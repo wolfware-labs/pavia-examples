@@ -51,9 +51,9 @@ jobs:
       matrix:
         include:
           - app: demo
-            expected: 17
+            expected: 28
           - app: lab
-            expected: 18
+            expected: 26
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -131,6 +131,8 @@ jobs:
       - run: node scripts/check-workflow.mjs
       - run: node --test scripts/check-proxy.test.mjs
       - run: node scripts/check-proxy.mjs
+      - run: node --test scripts/check-look.test.mjs
+      - run: node scripts/check-look.mjs
 
   workflow-audit:
     runs-on: ubuntu-latest
