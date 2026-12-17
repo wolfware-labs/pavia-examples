@@ -126,9 +126,11 @@ node --test scripts/check-workflow.test.mjs
 node scripts/check-workflow.mjs
 node --test scripts/check-proxy.test.mjs
 node scripts/check-proxy.mjs
+node --test scripts/check-look.test.mjs
+node scripts/check-look.mjs
 ```
 
-The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. Run the Node commands in a Git clone with the dependencies installed at the repository root. Each pair tests a checker and then runs it. `check-pins` reads the Git index and checks workspace membership and registry pins. `check-workflow` checks the app matrix and makes sure the `ci` job needs every other job. `check-proxy` checks that every app uses the shared proxy guard.
+The shell tests exercise startup and shutdown. They require `python3` for the terminal Ctrl-C tests. Run the Node commands in a Git clone with the dependencies installed at the repository root. Each pair tests a checker and then runs it. `check-pins` reads the Git index and checks workspace membership and registry pins. `check-workflow` checks the app matrix and makes sure the `ci` job needs every other job. `check-proxy` checks that every app uses the shared proxy guard. `check-look` checks that each app imports the shared stylesheet, leaves its color tokens intact, and uses the same Pavia mark.
 
 ## Troubleshooting
 
