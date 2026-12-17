@@ -6,6 +6,7 @@ const START_MS = 300_000;
 const TEST_TIMEOUT_MS = 60_000;
 const SHUTDOWN_GRACE_MS = 5_000;
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../../", import.meta.url));
+const LOOK_DIR = fileURLToPath(new URL("./", import.meta.url));
 
 export function appPlaywrightConfig({ app, env }) {
   return defineConfig({
@@ -17,7 +18,10 @@ export function appPlaywrightConfig({ app, env }) {
     timeout: TEST_TIMEOUT_MS,
     reporter: "list",
     use: { trace: "retain-on-failure" },
-    projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+    projects: [
+      { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+      { name: "look", testDir: LOOK_DIR, use: { ...devices["Desktop Chrome"] } },
+    ],
     webServer: {
       name: app,
       command: `./run.sh ${app}`,
