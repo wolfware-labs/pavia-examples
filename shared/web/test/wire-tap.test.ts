@@ -298,6 +298,28 @@ describe("RoundTrips", () => {
     expect(trips.take()).toBe(18);
   });
 
+  it.each(["ERROR", "END", "RESULT"])(
+    "forgets a stream's sent ITEMs when a received %s ends it, and pairs a new stream as before",
+    (end) => {
+      const trips = new RoundTrips();
+      trips.observe(sent(4, 0));
+      trips.observe(received(4, 5, end));
+      trips.observe(received(4, 9));
+      trips.observe(sent(6, 20));
+      trips.observe(received(6, 23));
+      expect(trips.take()).toBe(3);
+      expect(trips.take()).toBeUndefined();
+    },
+  );
+
+  it("keeps a stream's sent ITEMs when the page sends END", () => {
+    const trips = new RoundTrips();
+    trips.observe(sent(4, 0));
+    trips.observe(sent(4, 1, "END"));
+    trips.observe(received(4, 7));
+    expect(trips.take()).toBe(7);
+  });
+
   it("times only ITEM frames", () => {
     const trips = new RoundTrips();
     trips.observe(sent(4, 0, "CALL"));
