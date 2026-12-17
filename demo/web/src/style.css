@@ -20,7 +20,7 @@ form label {
   gap: 0.25rem;
 }
 
-input {
+form input {
   min-width: 0;
   width: 100%;
   font: inherit;
