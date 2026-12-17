@@ -312,6 +312,15 @@ describe("RoundTrips", () => {
     },
   );
 
+  it("keeps a stream's sent ITEMs when another stream ends with ERROR", () => {
+    const trips = new RoundTrips();
+    trips.observe(sent(4, 0));
+    trips.observe(sent(6, 1));
+    trips.observe(received(4, 5, "ERROR"));
+    trips.observe(received(6, 8));
+    expect(trips.take()).toBe(7);
+  });
+
   it("keeps a stream's sent ITEMs when the page sends END", () => {
     const trips = new RoundTrips();
     trips.observe(sent(4, 0));
