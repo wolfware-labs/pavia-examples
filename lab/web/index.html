@@ -23,7 +23,7 @@
           <p>Pick a call shape and press Start. Watch the page and server exchange frames.</p>
         </header>
         <div class="workspace">
-          <div class="controls">
+          <div class="card">
             <fieldset disabled>
               <legend>Call shape</legend>
               <fieldset data-settings>
@@ -56,7 +56,7 @@
                 </div>
               </fieldset>
               <div class="actions">
-                <button name="start">Start</button>
+                <button name="start" class="primary">Start</button>
                 <button name="cancel" disabled>Cancel</button>
                 <button name="send" disabled>Send an item</button>
                 <button name="finish" disabled>Finish sending</button>
@@ -64,7 +64,7 @@
             </fieldset>
             <p data-result role="status"></p>
           </div>
-          <div class="trace">
+          <div class="card">
             <div class="trace-head">
               <h2 id="frames">Frames</h2>
               <div class="key" aria-hidden="true"><span>Sent</span><span>Received</span></div>

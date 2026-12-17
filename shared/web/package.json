@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./style.css": "./src/style.css",
     "./panel": "./src/panel.ts",
     "./wire-tap": "./src/wire-tap.ts",
     "./frame-log": "./src/frame-log.ts",
