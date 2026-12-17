@@ -36,7 +36,8 @@ test("long names, messages and frame methods wrap at 320 px", async ({ page }) =
   await call.evaluate(row => {
     row.textContent = (row.textContent ?? "").replace("greeting/hello", "greeting/" + "x".repeat(64));
   });
-  const lists = page.locator("[data-log], [data-lines]");
+  const lists = page.getByRole("list", { name: "Frames", exact: true })
+    .or(page.getByRole("list", { name: "Conversation", exact: true }));
   await expect(lists).toHaveCount(5);
   for (const element of [result(greeting), ...await lists.all()]) {
     const { scrollWidth, clientWidth } = await element.evaluate(el => ({
