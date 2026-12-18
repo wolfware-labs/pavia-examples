@@ -23,3 +23,22 @@ test("draws the readings, and Stop sends a CANCEL that the server answers with E
   const afterError = lines.slice(lines.findIndex((line) => line.startsWith("received ERROR")) + 1);
   expect(afterError.filter((line) => line.startsWith("received ITEM"))).toEqual([]);
 });
+
+test("Start restores the empty chart's name before the first new reading", async ({ page }) => {
+  await openDemo(page);
+  const dashboard = panel(page, "Server stream");
+  const chart = dashboard.getByRole("img");
+  const start = dashboard.getByRole("button", { name: "Start" });
+  await expect(chart).toHaveAccessibleName("Latest readings");
+  await start.click();
+  await expect(chart).toHaveAccessibleName(/^Latest reading: \d+$/);
+  await dashboard.getByRole("button", { name: "Stop" }).click();
+  await expect(dashboard.getByRole("status")).toHaveText(STOPPED);
+  await expect(start).toBeEnabled();
+  const restarted = await chart.evaluate((bars, button) => {
+    (button as HTMLElement).click();
+    return { name: bars.getAttribute("aria-label"), bars: bars.childElementCount };
+  }, await start.elementHandle());
+  expect(restarted).toEqual({ name: "Latest readings", bars: 0 });
+  await expect(chart).toHaveAccessibleName(/^Latest reading: \d+$/);
+});

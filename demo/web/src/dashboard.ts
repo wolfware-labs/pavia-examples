@@ -21,6 +21,8 @@ export async function mountDashboard(section: HTMLElement): Promise<void> {
   const start = part(section, "[name=start]", HTMLButtonElement);
   const stop = part(section, "[name=stop]", HTMLButtonElement);
   const bars = part(section, "[data-bars]");
+  const restingName = bars.getAttribute("aria-label");
+  if (restingName === null) throw new Error('the element matching "[data-bars]" has no aria-label');
   const connection = await openPanel(section);
   if (connection === undefined) return;
   const dashboard = new DashboardClient(connection);
@@ -32,6 +34,7 @@ export async function mountDashboard(section: HTMLElement): Promise<void> {
     start.disabled = true;
     stop.disabled = false;
     bars.replaceChildren();
+    bars.setAttribute("aria-label", restingName);
     showResult(section, "Receiving readings.");
     try {
       for await (const { value } of dashboard.readings({ signal: stopping.signal })) drawBar(bars, value);

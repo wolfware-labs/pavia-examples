@@ -117,8 +117,8 @@ test("closes the question and sends nothing when the answer does not come before
   await expect(message).toBeEnabled();
   await message.focus();
   await expect(callback.getByText(QUESTION)).toBeHidden({ timeout: TIMEOUT_MS });
-  await expect(message).toBeFocused();
   await expect(result(callback)).toHaveText(NOTHING_SENT);
+  await expect(message).toBeFocused();
   await expect(frames(callback).filter({ hasText: /^received CANCEL #\d+/ })).toHaveCount(1);
   await expect(frames(callback).filter({ hasText: /^received NOTIFY #\d+ callback\/notice/ })).toHaveCount(0);
 });
