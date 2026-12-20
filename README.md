@@ -42,7 +42,7 @@ Each panel opens its own connection. Look for `HELLO` from the browser and `WELC
 | Bidirectional stream | Type a line, click **Send**, then send a second line. Each echo shows how long the round trip took. | Both lines use the same open call. For each line, one `ITEM` goes out and another comes back. |
 | Server calls and notifications | Click **Call me**, then answer **Yes**. A notification appears. Try again and answer **No**. | The page sends a `CALL` and receives a `CALL` asking for confirmation. Only **Yes** produces a `NOTIFY` from the server. |
 
-The server waits 30 seconds for a confirmation. To change that deadline, set `PAVIA_DEMO_CONFIRM_MS` to a positive whole number of milliseconds before starting the demo.
+The server waits 30 seconds for a confirmation. To change that deadline, set `PAVIA_DEMO_CONFIRM_MS` to a whole number of milliseconds from 1 through 59,000 before starting the demo. This leaves at least one second for the server to reply before the 60-second limit on `callback/request`.
 
 ## How a page connects
 
