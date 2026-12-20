@@ -29,9 +29,11 @@ Start any shape and press **Cancel** before it finishes. For a client or two-way
 
 ## Let the deadline pass
 
-Check **1 s deadline** and start another call. For a client or two-way stream, leave the call open for more than a second. The `CALL` caption shows a 1000 ms deadline. At expiry the page sends `CANCEL`. Its caption reads “1000 ms passed: this page enforces the deadline, so it cancels the call”. The result reads “Deadline passed after 1000 ms (enforced by this page)”.
+Check **1 s deadline** and start another call. The `CALL` caption shows a 1000 ms deadline. For a client or two-way stream, leave the call open for more than a second.
 
-The client reports `DEADLINE_EXCEEDED` to the page. The server sees the cancellation and replies with `ERROR CANCELLED`. This server does not enforce deadlines yet. Pavia tracks server deadlines in [#52](https://github.com/wolfware-labs/pavia/issues/52) and deadlines across a whole stream in [#91](https://github.com/wolfware-labs/pavia/issues/91).
+For server, client, and two-way streams, the page enforces the deadline. It sends `CANCEL` with the caption “1000 ms passed: this page enforces the deadline, so it cancels the call”. The client reports `DEADLINE_EXCEEDED` to the page, and the server replies with `ERROR CANCELLED`. The result reads “Deadline passed after 1000 ms (enforced by this page)”. Pavia tracks deadlines across a whole stream in [#91](https://github.com/wolfware-labs/pavia/issues/91).
+
+For a unary call, the result reads “Deadline passed after 1000 ms” whether the server ends the call at the deadline with `ERROR DEADLINE_EXCEEDED` or replies with `ERROR CANCELLED` because the page’s `CANCEL` arrived first.
 
 ## Ask for a typed error
 
