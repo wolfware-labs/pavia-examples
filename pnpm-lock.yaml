@@ -184,8 +184,8 @@ settings:
 catalogs:
   default:
     '@pavia/client':
-      specifier: 0.1.1
-      version: 0.1.1
+      specifier: 0.2.0
+      version: 0.2.0
 
 importers:
 
@@ -229,7 +229,7 @@ importers:
     dependencies:
       '@pavia/client':
         specifier: 'catalog:'
-        version: 0.1.1
+        version: 0.2.0
       examples-page:
         specifier: workspace:*
         version: link:../../shared/web
@@ -238,7 +238,7 @@ importers:
     dependencies:
       '@pavia/client':
         specifier: 'catalog:'
-        version: 0.1.1
+        version: 0.2.0
       examples-page:
         specifier: workspace:*
         version: link:../../shared/web
@@ -247,7 +247,7 @@ importers:
     dependencies:
       '@pavia/client':
         specifier: 'catalog:'
-        version: 0.1.1
+        version: 0.2.0
 
 packages:
 
@@ -341,8 +341,8 @@ packages:
   '@oxc-project/types@0.160.0':
     resolution: {integrity: sha512-gw4k9syEmnckbOgw2A2FU1TBDdX9hfwV9jEn/uio65pguPzwWiXQS3OIJDMEhv9m06tj9XiEe6RoD0YA+LgreA==}
 
-  '@pavia/client@0.1.1':
-    resolution: {integrity: sha512-bNIyhhkUAYyvGgSDXrbfa25jCSnJYuHmQOSFBKb62EHyQemTpbGU8R1XvC9xswduFhrFDZpHOi4qs+6M5+Fd8A==}
+  '@pavia/client@0.2.0':
+    resolution: {integrity: sha512-zj4D2sAviTvtgtJlyjtUjhljdrty2p+jd1QDqzOoAkiBwCBZDlNoieJTi2ryuwh3kQVFE1wYELKk1mEGmcOV5w==}
     engines: {node: '>=24'}
 
   '@playwright/test@1.65.2':
@@ -1292,7 +1292,7 @@ snapshots:
 
   '@oxc-project/types@0.160.0': {}
 
-  '@pavia/client@0.1.1': {}
+  '@pavia/client@0.2.0': {}
 
   '@playwright/test@1.65.2':
     dependencies:

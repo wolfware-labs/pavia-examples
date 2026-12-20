@@ -8,5 +8,5 @@ rust-version = "1.96"
 
 [workspace.dependencies]
 examples-contract-check = { path = "shared/contract-check" }
-pavia-server = "=0.1.1"
-pavia-codegen = "=0.1.1"
+pavia-server = "=0.2.0"
+pavia-codegen = "=0.2.0"

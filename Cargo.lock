@@ -311,10 +311,23 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
-name = "pavia-codegen"
-version = "0.1.1"
+name = "pavia-codec"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fe746d5be38a5eb068148daf95bd8f6b25527bad2f79870b31d2920129784a35"
+checksum = "738161232d01529e51d64e78ce10f578ee9c115a26cfe461475f1e69bdd27d04"
+dependencies = [
+ "data-encoding",
+ "half",
+ "pavia-contract",
+ "pavia-proto",
+ "thiserror",
+]
+
+[[package]]
+name = "pavia-codegen"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0fdbc74d6a577444586f89fe15f040b5ffdc033fe5ee9902250564d36dc3b155"
 dependencies = [
  "pavia-contract",
  "serde_json",
@@ -323,28 +336,16 @@ dependencies = [
 
 [[package]]
 name = "pavia-contract"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "34cfdd9af807e1e71c9df633adb073c3eb7df980e0ff81670f8a5314cbf04c8e"
+checksum = "9b105b10c03060e8934d229564db744ec1f4476919a28b2a2d9a637cae0408cd"
 dependencies = [
- "pavia-contract-derive",
+ "pavia-macros",
  "ryu-js",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
-]
-
-[[package]]
-name = "pavia-contract-derive"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b630a5bd0a7772623849062e4f13681fa11ff1f55eae05985e60841da4d7482b"
-dependencies = [
- "proc-macro-crate",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
 ]
 
 [[package]]
@@ -372,10 +373,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "pavia-proto"
-version = "0.1.1"
+name = "pavia-macros"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "06665c3037d20e46521aa3b3bcad2aa3cec3a6216dbc874bfb2aec7905304137"
+checksum = "66d24235d875ad2c610e8b9ea9f3d6e4d0708d3050d9450306870448c0d3379e"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "pavia-proto"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "58d85f05304c2bc9563489f743790990b155619a7a22f140bea5f183a416200e"
 dependencies = [
  "bytes",
  "data-encoding",
@@ -388,9 +401,9 @@ dependencies = [
 
 [[package]]
 name = "pavia-server"
-version = "0.1.1"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3201b87a4bec8eee40fa4349bcabebc6e1b9453ddc8a27c9be528489d291e906"
+checksum = "b1ae75b3784d42d6f854cbdadd45da90d51953a34fbfd6136e39c1f5e0241717"
 dependencies = [
  "bytes",
  "futures-util",
@@ -398,6 +411,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "pavia-codec",
  "pavia-contract",
  "pavia-proto",
  "thiserror",
