@@ -20,6 +20,7 @@ const error = "received ERROR: the server ends the call with FAILED_PRECONDITION
 
 const deadlineCancel = "sent CANCEL: 1000 ms passed: this page enforces the deadline, so it cancels the call";
 const deadlineReply = "received ERROR: the server honored the page's CANCEL and replied with CANCELLED";
+const serverTimeout = "received ERROR: the server reached the unary deadline and replied with DEADLINE_EXCEEDED";
 
 const finish = {
   wait: "The server answered: done after 3 s",
@@ -56,7 +57,7 @@ async function sendItems(lab: Locator, method: "sum" | "echo", count: number): P
   return lines;
 }
 
-async function checkLog(lab: Locator, expected: string[], unaryDeadline: boolean): Promise<void> {
+async function checkLog(lab: Locator, expected: string[], endings: string[][]): Promise<void> {
   const log = frames(lab).filter({ hasText: /^(sent|received) (CALL|ITEM|CREDIT|END|RESULT|CANCEL|ERROR) / });
   const entries = await log.evaluateAll(lines => lines.map(line => ({
     frame: line.firstChild?.textContent,
@@ -68,25 +69,20 @@ async function checkLog(lab: Locator, expected: string[], unaryDeadline: boolean
     expect(frame).toMatch(new RegExp(` #${stream}( lab/\\w+)?, \\d+ bytes?$`));
     return `${frame?.split(",")[0]?.replace(` #${stream}`, "")}: ${caption}`;
   });
-  if (unaryDeadline) {
-    const timeout = "received ERROR: the server reached the unary deadline and replied with DEADLINE_EXCEEDED";
-    expect([
-      [...expected, deadlineCancel, deadlineReply],
-      [...expected, timeout],
-      [...expected, deadlineCancel, timeout],
-    ]).toContainEqual(actual);
-    return;
-  }
   const late = "received ITEM: arrived after CANCEL: the page ignores it";
-  const cancelled = expected.findIndex(line => line.startsWith("sent CANCEL:"));
-  if (cancelled >= 0) {
-    let index = cancelled + 1;
-    while (actual[index] === late) {
-      expected.splice(index, 0, late);
-      index++;
+  const candidates = endings.map(ending => {
+    const candidate = [...expected, ...ending];
+    const cancelled = candidate.findIndex(line => line.startsWith("sent CANCEL:"));
+    if (cancelled >= 0) {
+      let index = cancelled + 1;
+      while (actual[index] === late) {
+        candidate.splice(index, 0, late);
+        index++;
+      }
     }
-  }
-  expect(actual).toEqual(expected);
+    return candidate;
+  });
+  expect(candidates).toContainEqual(actual);
 }
 
 /** Checks a complete call on a fresh connection, including each frame and its caption in wire order. */
@@ -118,28 +114,30 @@ export async function experiment(page: Page, method: Method, ending: Ending): Pr
     }
     for (let item = 0; item < count; item++) expected.push(receive, returnCredit);
   }
-  const unaryDeadline = ending === "deadline" && method === "wait";
-  if (unaryDeadline) {
+  let endings: string[][];
+  if (ending === "deadline" && method === "wait") {
+    endings = [[deadlineCancel, deadlineReply], [serverTimeout], [deadlineCancel, serverTimeout]];
+    await expect(frames(lab).filter({ hasText: /^received ITEM / })).toHaveCount(0);
     await expect(result(lab)).toHaveText("Deadline passed after 1000 ms");
   } else if (ending === "deadline") {
-    expected.push(deadlineCancel, deadlineReply);
+    endings = [[deadlineCancel, deadlineReply]];
     await expect(result(lab)).toHaveText("Deadline passed after 1000 ms (enforced by this page)");
   } else if (ending === "cancel") {
-    expected.push(
+    endings = [[
       "sent CANCEL: you pressed Cancel: the page tells the server to stop",
       "received ERROR: the server stopped the call and confirms with CANCELLED",
-    );
+    ]];
     await expect(result(lab)).toHaveText("Cancelled: the page sent CANCEL, which the server answers with ERROR CANCELLED");
   } else if (ending === "error") {
     const items = { wait: 0, count: 10, sum: 3, echo: 3 };
-    expected.push(error);
+    endings = [[error]];
     await expect(result(lab)).toHaveText(
       `The server ended the call with FAILED_PRECONDITION after ${items[method]} items (typed detail EndedOnRequest)`,
     );
   } else {
-    expected.push(terminal === "RESULT" ? answer : end);
+    endings = [[terminal === "RESULT" ? answer : end]];
     await expect(result(lab)).toHaveText(finish[method]);
   }
-  await checkLog(lab, expected, unaryDeadline);
+  await checkLog(lab, expected, endings);
   await expect(lab.getByRole("button", { name: "Start" })).toBeEnabled();
 }
