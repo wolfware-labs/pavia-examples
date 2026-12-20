@@ -9,20 +9,20 @@ use std::thread;
 use std::time::Duration;
 
 #[test]
-fn listens_on_localhost_even_with_an_external_address_in_the_environment() -> Result<(), String> {
+fn listens_on_localhost_even_with_an_external_address_in_the_environment() {
   let mut command = Command::new(env!("CARGO_BIN_EXE_pavia-demo-server"));
   command.env("PAVIA_ADDR", "192.0.2.1:0").env_remove("PAVIA_DEMO_CONFIRM_MS");
-  connect_to_server(command)
+  connect_to_server(command);
 }
 
 #[test]
-fn starts_with_the_longest_confirm_wait_the_default_maximum_allows() -> Result<(), String> {
+fn starts_with_the_longest_confirm_wait_the_default_maximum_allows() {
   let mut command = Command::new(env!("CARGO_BIN_EXE_pavia-demo-server"));
   command.env("PAVIA_DEMO_CONFIRM_MS", "59000");
-  connect_to_server(command)
+  connect_to_server(command);
 }
 
-fn connect_to_server(mut command: Command) -> Result<(), String> {
+fn connect_to_server(mut command: Command) {
   let mut server = command.stdout(Stdio::piped()).spawn().unwrap();
   let stdout = server.stdout.take().unwrap();
   let (sender, receiver) = mpsc::channel();
@@ -49,9 +49,7 @@ fn connect_to_server(mut command: Command) -> Result<(), String> {
   let _ = server.kill();
   server.wait().unwrap();
   reader.join().unwrap();
-  connection
-    .map(|_| ())
-    .ok_or_else(|| format!("expected a listening loopback endpoint, got {result:?}"))
+  assert!(connection.is_some(), "expected a listening loopback endpoint, got {result:?}");
 }
 
 fn startup_error(setting: impl AsRef<std::ffi::OsStr>) -> String {
