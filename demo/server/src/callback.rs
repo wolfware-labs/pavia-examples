@@ -12,6 +12,7 @@ use pavia_server::proto::data::Value;
 use pavia_server::sessions::CallOptions;
 
 const CONFIRM_DEADLINE: Duration = Duration::from_secs(30);
+const REPLY_MARGIN: Duration = Duration::from_secs(1);
 pub(super) const CONFIRM_DEADLINE_ENV: &str = "PAVIA_DEMO_CONFIRM_MS";
 const QUESTION: &str = "May I send you a notification?";
 
@@ -34,10 +35,11 @@ pub(super) fn confirm_deadline(setting: Option<&OsStr>, max_deadline: Option<Dur
     }
   };
   if let Some(max) = max_deadline {
-    let limit = max.saturating_sub(Duration::from_secs(1));
+    let limit = max.saturating_sub(REPLY_MARGIN);
     anyhow::ensure!(
       wait <= limit,
-      "{CONFIRM_DEADLINE_ENV} must be at most {} ms to leave one second for the reply",
+      "{CONFIRM_DEADLINE_ENV} is {} ms, above {} ms, which leaves one second for the reply",
+      wait.as_millis(),
       limit.as_millis()
     );
   }
@@ -95,8 +97,32 @@ mod tests {
 
   #[test]
   fn checks_the_default_wait_against_the_configured_maximum() {
-    assert!(confirm_deadline(None, Some(Duration::from_secs(31))).is_ok());
-    assert!(confirm_deadline(None, Some(Duration::from_millis(30_999))).is_err());
+    assert_eq!(
+      confirm_deadline(None, Some(Duration::from_secs(31))).unwrap(),
+      Duration::from_secs(30)
+    );
+    let error = confirm_deadline(None, Some(Duration::from_millis(30_999))).unwrap_err();
+    assert_eq!(
+      error.to_string(),
+      "PAVIA_DEMO_CONFIRM_MS is 30000 ms, above 29999 ms, which leaves one second for the reply"
+    );
+  }
+
+  #[test]
+  fn accepts_the_longest_wait_the_maximum_allows() {
+    assert_eq!(
+      confirm_deadline(Some(OsStr::new("59000")), Some(Duration::from_secs(60))).unwrap(),
+      Duration::from_millis(59_000)
+    );
+  }
+
+  #[test]
+  fn refuses_a_confirm_wait_that_leaves_less_than_a_second_to_reply() {
+    let error = confirm_deadline(Some(OsStr::new("59001")), Some(Duration::from_secs(60))).unwrap_err();
+    assert_eq!(
+      error.to_string(),
+      "PAVIA_DEMO_CONFIRM_MS is 59001 ms, above 59000 ms, which leaves one second for the reply"
+    );
   }
 
   #[test]
