@@ -18,6 +18,9 @@ const answer = "received RESULT: the server answers the call";
 const end = "received END: the server has nothing more to send";
 const error = "received ERROR: the server ends the call with FAILED_PRECONDITION; the result line says why";
 
+const deadlineCancel = "sent CANCEL: 1000 ms passed: this page enforces the deadline, so it cancels the call";
+const deadlineReply = "received ERROR: the server honored the page's CANCEL and replied with CANCELLED";
+
 const finish = {
   wait: "The server answered: done after 3 s",
   count: "The server ended the stream after 10 items",
@@ -53,7 +56,7 @@ async function sendItems(lab: Locator, method: "sum" | "echo", count: number): P
   return lines;
 }
 
-async function checkLog(lab: Locator, expected: string[]): Promise<void> {
+async function checkLog(lab: Locator, expected: string[], unaryDeadline: boolean): Promise<void> {
   const log = frames(lab).filter({ hasText: /^(sent|received) (CALL|ITEM|CREDIT|END|RESULT|CANCEL|ERROR) / });
   const entries = await log.evaluateAll(lines => lines.map(line => ({
     frame: line.firstChild?.textContent,
@@ -65,6 +68,15 @@ async function checkLog(lab: Locator, expected: string[]): Promise<void> {
     expect(frame).toMatch(new RegExp(` #${stream}( lab/\\w+)?, \\d+ bytes?$`));
     return `${frame?.split(",")[0]?.replace(` #${stream}`, "")}: ${caption}`;
   });
+  if (unaryDeadline) {
+    const timeout = "received ERROR: the server reached the unary deadline and replied with DEADLINE_EXCEEDED";
+    expect([
+      [...expected, deadlineCancel, deadlineReply],
+      [...expected, timeout],
+      [...expected, deadlineCancel, timeout],
+    ]).toContainEqual(actual);
+    return;
+  }
   const late = "received ITEM: arrived after CANCEL: the page ignores it";
   const cancelled = expected.findIndex(line => line.startsWith("sent CANCEL:"));
   if (cancelled >= 0) {
@@ -106,11 +118,11 @@ export async function experiment(page: Page, method: Method, ending: Ending): Pr
     }
     for (let item = 0; item < count; item++) expected.push(receive, returnCredit);
   }
-  if (ending === "deadline") {
-    expected.push(
-      "sent CANCEL: 1000 ms passed: this page enforces the deadline, so it cancels the call",
-      "received ERROR: the server stopped because the page sent CANCEL; this server does not enforce deadlines yet, so the answer is CANCELLED, not DEADLINE_EXCEEDED",
-    );
+  const unaryDeadline = ending === "deadline" && method === "wait";
+  if (unaryDeadline) {
+    await expect(result(lab)).toHaveText("Deadline passed after 1000 ms");
+  } else if (ending === "deadline") {
+    expected.push(deadlineCancel, deadlineReply);
     await expect(result(lab)).toHaveText("Deadline passed after 1000 ms (enforced by this page)");
   } else if (ending === "cancel") {
     expected.push(
@@ -128,6 +140,6 @@ export async function experiment(page: Page, method: Method, ending: Ending): Pr
     expected.push(terminal === "RESULT" ? answer : end);
     await expect(result(lab)).toHaveText(finish[method]);
   }
-  await checkLog(lab, expected);
+  await checkLog(lab, expected, unaryDeadline);
   await expect(lab.getByRole("button", { name: "Start" })).toBeEnabled();
 }
