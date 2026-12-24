@@ -18,7 +18,8 @@ const expired = "1000 ms passed: this page enforces the deadline, so it cancels 
 const clicked = "you pressed Cancel: the page tells the server to stop";
 const stopped = "the page stopped reading the stream";
 const confirmed = "the server stopped the call and confirms with CANCELLED";
-const deadlineReply = "the server stopped because the page sent CANCEL; this server does not enforce deadlines yet, so the answer is CANCELLED, not DEADLINE_EXCEEDED";
+const serverTimeout = "the server reached the unary deadline and replied with DEADLINE_EXCEEDED";
+const deadlineReply = "the server honored the page's CANCEL and replied with CANCELLED";
 
 describe("Story", () => {
   it.each([
@@ -52,6 +53,17 @@ describe("Story", () => {
     [sent("CREDIT"), "the page lets the server send more bytes on this stream"],
   ] as const)("explains %o", (event, caption) => {
     expect(new Story().narrate(event)).toBe(caption);
+  });
+
+  it.each([
+    ["the page cancels first", [cancel], "CANCELLED", deadlineReply],
+    ["the server expires the call first", [], "DEADLINE_EXCEEDED", serverTimeout],
+    ["CANCEL crosses the timeout", [cancel], "DEADLINE_EXCEEDED", serverTimeout],
+  ] as const)("explains the unary deadline when %s", (_, sentFrames, code, reply) => {
+    const story = new Story();
+    story.narrate(sent("CALL", { method: "lab/wait", shape: 0n, deadline: 1000n }));
+    for (const event of sentFrames) expect(story.narrate(event)).toBe(expired);
+    expect(story.narrate(frame("ERROR", { code }))).toBe(reply);
   });
 
   it("gives a click priority over the deadline and ignores an item in flight", () => {

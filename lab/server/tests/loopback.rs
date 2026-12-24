@@ -11,6 +11,7 @@ use std::time::Duration;
 use futures_util::{SinkExt, StreamExt};
 use pavia_server::proto::data::{Codec, DataLimits, Value, decode, encode};
 use pavia_server::proto::frame::{FrameType, key};
+use pavia_server::proto::registry::StatusCode;
 use pavia_server::websocket::SUBPROTOCOL;
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -87,6 +88,7 @@ fn varint(bytes: &mut &[u8]) -> u64 {
 struct Frame {
   stream: u64,
   kind: FrameType,
+  header: Vec<u8>,
   data: Vec<u8>,
 }
 
@@ -98,11 +100,12 @@ fn split(mut bytes: &[u8], pending: &mut VecDeque<Frame>) {
     let length = usize::try_from(varint(&mut bytes)).unwrap();
     let mut payload = bytes.split_off(..length).unwrap();
     let header = usize::try_from(varint(&mut payload)).unwrap();
-    let data = &payload[header..];
+    let (header, data) = payload.split_at(header);
     if kind != FrameType::Credit {
       pending.push_back(Frame {
         stream,
         kind,
+        header: header.to_vec(),
         data: data.to_vec(),
       });
     }
@@ -142,7 +145,7 @@ impl Lab {
     timeout(EXPECT_WITHIN, self.socket.send(message)).await.unwrap().unwrap();
   }
 
-  async fn expect(&mut self, stream: u8, kind: FrameType, data: Option<Value>) {
+  async fn expect(&mut self, stream: u8, kind: FrameType, data: Option<Value>) -> Frame {
     while self.pending.is_empty() {
       let message = timeout(EXPECT_WITHIN, self.socket.next())
         .await
@@ -163,15 +166,19 @@ impl Lab {
     );
     let value = (!frame.data.is_empty()).then(|| decode(&frame.data, Codec::Cbor, &DataLimits::peer()).unwrap());
     assert_eq!(value, data);
+    frame
   }
 
-  async fn call(method: &str, shape: u64) -> Self {
+  async fn call(method: &str, shape: u64, deadline_ms: Option<u64>) -> Self {
     let mut lab = Self::connect().await;
     lab.expect(0, FrameType::Welcome, None).await;
-    let header = vec![
+    let mut header = vec![
       (key::METHOD, Value::Text(method.into())),
       (key::SHAPE, Value::Unsigned(shape)),
     ];
+    if let Some(ms) = deadline_ms {
+      header.push((key::DEADLINE, Value::Unsigned(ms)));
+    }
     let arguments = Value::Array(vec![Value::Bool(false)]);
     lab.send(frame(CALL_STREAM, FrameType::Call, header, Some(arguments))).await;
     lab
@@ -185,8 +192,23 @@ async fn prints_its_loopback_address_and_welcomes_a_session() {
 }
 
 #[tokio::test]
+async fn expires_a_unary_call_without_a_client_cancel() {
+  let mut lab = Lab::call("lab/wait", 0, Some(100)).await;
+  let error = lab.expect(CALL_STREAM, FrameType::Error, None).await;
+  let Value::Map(fields) = decode(&error.header, Codec::Cbor, &DataLimits::peer()).unwrap() else {
+    panic!("expected an ERROR header map");
+  };
+  let code = Value::Unsigned(StatusCode::DeadlineExceeded.into());
+  assert!(fields.contains(&(Value::Unsigned(key::CODE), code)), "{fields:?}");
+  assert!(
+    !fields.iter().any(|(field, _)| *field == Value::Unsigned(key::NX)),
+    "{fields:?}"
+  );
+}
+
+#[tokio::test]
 async fn counts_to_ten_then_ends_the_stream() {
-  let mut lab = Lab::call("lab/count", 1).await;
+  let mut lab = Lab::call("lab/count", 1, None).await;
   for item in 1..=10 {
     lab.expect(CALL_STREAM, FrameType::Item, Some(Value::Unsigned(item))).await;
   }
@@ -195,7 +217,7 @@ async fn counts_to_ten_then_ends_the_stream() {
 
 #[tokio::test]
 async fn echoes_each_item_until_the_page_ends() {
-  let mut lab = Lab::call("lab/echo", 3).await;
+  let mut lab = Lab::call("lab/echo", 3, None).await;
   for item in 1..=3 {
     lab
       .send(frame(CALL_STREAM, FrameType::Item, vec![], Some(Value::Unsigned(item))))

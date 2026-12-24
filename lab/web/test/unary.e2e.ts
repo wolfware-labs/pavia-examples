@@ -9,7 +9,7 @@ test("Cancel stops lab/wait", async ({ page }) => {
   await experiment(page, "wait", "cancel");
 });
 
-test("the page enforces a one-second deadline on lab/wait", async ({ page }) => {
+test("lab/wait ends at the one-second deadline regardless of which timer fires first", async ({ page }) => {
   await experiment(page, "wait", "deadline");
 });
 

@@ -19,12 +19,13 @@ function itemCount(items: number): string {
   return `${items} ${items === 1 ? "item" : "items"}`;
 }
 
-function failure(error: StatusError): string {
+function failure(error: StatusError, shape: Shape): string {
   if (error.code === StatusCode.CANCELLED) {
     return "Cancelled: the page sent CANCEL, which the server answers with ERROR CANCELLED";
   }
   if (error.code === StatusCode.DEADLINE_EXCEEDED) {
-    return `Deadline passed after ${DEADLINE_MS} ms (enforced by this page)`;
+    const message = `Deadline passed after ${DEADLINE_MS} ms`;
+    return shape === "unary" ? message : `${message} (enforced by this page)`;
   }
   if (
     error instanceof LabWaitError ||
@@ -107,7 +108,7 @@ export async function mountLab(section: HTMLElement): Promise<void> {
       showResult(section, await run(shape, call, options));
     } catch (error) {
       if (!(error instanceof StatusError)) throw error;
-      showResult(section, failure(error));
+      showResult(section, failure(error, shape));
     } finally {
       call.items?.end();
       state = { phase: "idle" };

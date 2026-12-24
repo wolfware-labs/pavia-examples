@@ -1,15 +1,8 @@
-import {
-  decodeFrame,
-  decodeMessage,
-  FrameType,
-  payloadLength,
-  StatusCode,
-  type WebSocketConstructor,
-  type WsFrame,
-} from "@pavia/client";
+import { StatusCode, type WebSocketConstructor } from "@pavia/client";
+import { decodeFrame, decodeMessage, FrameType, MAX_FRAME_CEILING, payloadLength, type WsFrame } from "@pavia/client/wire";
 
 /** The largest `max_frame` a session can negotiate; the tap observes frames and never enforces a limit. */
-const MAX_FRAME_CEILING = 2 ** 31;
+const MAX_FRAME_BYTES = Number(MAX_FRAME_CEILING);
 
 const FRAME_NAMES: ReadonlyMap<number, string> = new Map(Object.entries(FrameType).map(([name, type]) => [type, name]));
 const STATUS_NAMES: ReadonlyMap<bigint, string> = new Map(
@@ -143,7 +136,7 @@ function reportMessage(
 
 function split(data: unknown): WsFrame[] | undefined {
   try {
-    return decodeMessage(data as Uint8Array | ArrayBuffer | string, MAX_FRAME_CEILING);
+    return decodeMessage(data as Uint8Array | ArrayBuffer | string, MAX_FRAME_BYTES);
   } catch {
     return undefined;
   }

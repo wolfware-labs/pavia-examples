@@ -3,7 +3,7 @@
 //! prints `listening ws://127.0.0.1:<port>/rt` for the launcher to use as its proxy target.
 //!
 //! `PAVIA_DEMO_CONFIRM_MS` sets the callback confirmation timeout in milliseconds. It defaults to
-//! 30000. An empty value, zero, or anything other than a positive whole number stops startup.
+//! 30000. Startup fails unless the value is a whole number from 1 through 59000.
 
 mod callback;
 mod chat;
@@ -39,8 +39,10 @@ fn methods(confirm_within: Duration) -> anyhow::Result<MethodRegistry<Handler>> 
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-  let config = SessionConfig::default().validate()?;
-  let confirm_within = callback::confirm_deadline(std::env::var_os(callback::CONFIRM_DEADLINE_ENV).as_deref())?;
+  let config = SessionConfig::default();
+  let setting = std::env::var_os(callback::CONFIRM_DEADLINE_ENV);
+  let confirm_within = callback::confirm_deadline(setting.as_deref(), config.max_deadline)?;
+  let config = config.validate()?;
   let methods = Arc::new(methods(confirm_within)?);
   let sessions = Arc::new(Registry::new());
   let endpoint = Endpoint::new(Config::new("/rt", &config), move |transport: Transport| {
@@ -68,7 +70,7 @@ mod tests {
   use pavia_server::proto::data::Value;
 
   fn rendered_manifest() -> String {
-    let methods = super::methods(super::callback::confirm_deadline(None).unwrap()).unwrap();
+    let methods = super::methods(super::callback::confirm_deadline(None, None).unwrap()).unwrap();
     manifest::render("demo", &methods).unwrap()
   }
 

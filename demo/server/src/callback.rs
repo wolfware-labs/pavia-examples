@@ -1,7 +1,7 @@
 //! `callback/request() -> bool` calls `callback/confirm(question: string) -> bool` on the
 //! caller's session. A yes queues `callback/notice(text: string)` with the elapsed time.
 //! The request returns true when the notification is queued. A refusal, a failed confirmation,
-//! or a timeout returns false. The default timeout is 30 seconds.
+//! or a timeout returns false. The timeout defaults to 30 seconds and allows up to 59 seconds.
 
 use std::ffi::OsStr;
 use std::time::{Duration, Instant};
@@ -12,12 +12,13 @@ use pavia_server::proto::data::Value;
 use pavia_server::sessions::CallOptions;
 
 const CONFIRM_DEADLINE: Duration = Duration::from_secs(30);
+const REPLY_MARGIN: Duration = Duration::from_secs(1);
 pub(super) const CONFIRM_DEADLINE_ENV: &str = "PAVIA_DEMO_CONFIRM_MS";
 const QUESTION: &str = "May I send you a notification?";
 
-pub(super) fn confirm_deadline(setting: Option<&OsStr>) -> anyhow::Result<Duration> {
-  match setting {
-    None => Ok(CONFIRM_DEADLINE),
+pub(super) fn confirm_deadline(setting: Option<&OsStr>, max_deadline: Option<Duration>) -> anyhow::Result<Duration> {
+  let wait = match setting {
+    None => CONFIRM_DEADLINE,
     Some(setting) => {
       let text = setting
         .to_str()
@@ -30,9 +31,19 @@ pub(super) fn confirm_deadline(setting: Option<&OsStr>) -> anyhow::Result<Durati
         milliseconds > 0,
         "{CONFIRM_DEADLINE_ENV} is {text:?}, not above 0 milliseconds"
       );
-      Ok(Duration::from_millis(milliseconds))
+      Duration::from_millis(milliseconds)
     }
+  };
+  if let Some(max) = max_deadline {
+    let limit = max.saturating_sub(REPLY_MARGIN);
+    anyhow::ensure!(
+      wait <= limit,
+      "{CONFIRM_DEADLINE_ENV} is {} ms, above {} ms, which leaves one second for the reply",
+      wait.as_millis(),
+      limit.as_millis()
+    );
   }
+  Ok(wait)
 }
 
 fn notice(waited: Duration) -> String {
@@ -81,14 +92,47 @@ mod tests {
 
   #[test]
   fn waits_thirty_seconds_for_the_confirm_unless_told_otherwise() {
-    assert_eq!(confirm_deadline(None).unwrap(), Duration::from_secs(30));
+    assert_eq!(confirm_deadline(None, None).unwrap(), Duration::from_secs(30));
+  }
+
+  #[test]
+  fn checks_the_default_wait_against_the_configured_maximum() {
+    assert_eq!(
+      confirm_deadline(None, Some(Duration::from_secs(31))).unwrap(),
+      Duration::from_secs(30)
+    );
+    let error = confirm_deadline(None, Some(Duration::from_millis(30_999))).unwrap_err();
+    assert_eq!(
+      error.to_string(),
+      "PAVIA_DEMO_CONFIRM_MS is 30000 ms, above 29999 ms, which leaves one second for the reply"
+    );
+  }
+
+  #[test]
+  fn accepts_the_longest_wait_the_maximum_allows() {
+    assert_eq!(
+      confirm_deadline(Some(OsStr::new("59000")), Some(Duration::from_secs(60))).unwrap(),
+      Duration::from_millis(59_000)
+    );
+  }
+
+  #[test]
+  fn refuses_a_confirm_wait_that_leaves_less_than_a_second_to_reply() {
+    let error = confirm_deadline(Some(OsStr::new("59001")), Some(Duration::from_secs(60))).unwrap_err();
+    assert_eq!(
+      error.to_string(),
+      "PAVIA_DEMO_CONFIRM_MS is 59001 ms, above 59000 ms, which leaves one second for the reply"
+    );
   }
 
   #[test]
   fn reads_the_confirm_deadline_in_milliseconds() {
-    assert_eq!(confirm_deadline(Some(OsStr::new("2000"))).unwrap(), Duration::from_secs(2));
     assert_eq!(
-      confirm_deadline(Some(OsStr::new(" 250 "))).unwrap(),
+      confirm_deadline(Some(OsStr::new("2000")), None).unwrap(),
+      Duration::from_secs(2)
+    );
+    assert_eq!(
+      confirm_deadline(Some(OsStr::new(" 250 ")), None).unwrap(),
       Duration::from_millis(250)
     );
   }
@@ -100,7 +144,7 @@ mod tests {
       ("", IntErrorKind::Empty),
       ("-5", IntErrorKind::InvalidDigit),
     ] {
-      let error = confirm_deadline(Some(OsStr::new(text))).unwrap_err();
+      let error = confirm_deadline(Some(OsStr::new(text)), None).unwrap_err();
       assert_eq!(
         error.to_string(),
         format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not a whole number of milliseconds"),
@@ -116,14 +160,14 @@ mod tests {
   fn refuses_a_confirm_deadline_that_is_not_utf8() {
     use std::os::unix::ffi::OsStrExt;
 
-    let error = confirm_deadline(Some(OsStr::from_bytes(b"\xff"))).unwrap_err();
+    let error = confirm_deadline(Some(OsStr::from_bytes(b"\xff")), None).unwrap_err();
     assert_eq!(error.to_string(), r#"PAVIA_DEMO_CONFIRM_MS is "\xFF", not valid UTF-8"#);
   }
 
   #[test]
   fn refuses_a_confirm_deadline_of_zero() {
     for text in ["0", " 0 "] {
-      let error = confirm_deadline(Some(OsStr::new(text))).unwrap_err();
+      let error = confirm_deadline(Some(OsStr::new(text)), None).unwrap_err();
       assert_eq!(
         format!("{error:#}"),
         format!("PAVIA_DEMO_CONFIRM_MS is {text:?}, not above 0 milliseconds"),

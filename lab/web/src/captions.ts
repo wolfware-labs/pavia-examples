@@ -1,9 +1,10 @@
 import type { TappedFrame } from "examples-page/wire-tap";
 
+const UNARY = 0n;
 const SERVER_STREAM = 1n;
 const TWO_WAY = 3n;
 const shapes = new Map([
-  [0n, "unary call"],
+  [UNARY, "unary call"],
   [SERVER_STREAM, "server stream"],
   [2n, "client stream"],
   [TWO_WAY, "two-way stream"],
@@ -34,10 +35,12 @@ function cancellation(call: Call | undefined): string {
 
 function failure(code: string | undefined, call: Call | undefined): string {
   if (code === undefined) return "the server ends the call with an error";
+  if (code === "DEADLINE_EXCEEDED" && call?.shape === UNARY) {
+    return "the server reached the unary deadline and replied with DEADLINE_EXCEEDED";
+  }
   if (code !== "CANCELLED") return `the server ends the call with ${code}; the result line says why`;
   if (call?.cancelled === "deadline") {
-    return "the server stopped because the page sent CANCEL; this server does not enforce deadlines yet, " +
-      "so the answer is CANCELLED, not DEADLINE_EXCEEDED";
+    return "the server honored the page's CANCEL and replied with CANCELLED";
   }
   return "the server stopped the call and confirms with CANCELLED";
 }
